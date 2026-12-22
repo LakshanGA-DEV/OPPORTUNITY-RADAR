@@ -43,6 +43,7 @@ describe('requirements', () => {
 
 describe('urls', () => {
   it('gives one spelling per page', () => expect(canonicalizeUrl('http://www.Example.com/jobs/1/?utm_source=x&b=2&a=1&gh_src=z#top')).toBe('https://example.com/jobs/1?a=1&b=2'));
+  it('keeps parameters that identify a job', () => expect(canonicalizeUrl('https://stripe.com/jobs/search?gh_jid=1')).not.toBe(canonicalizeUrl('https://stripe.com/jobs/search?gh_jid=2')));
   it.each(['javascript:alert(1)', 'data:text/html,x', 'ftp://a.b', 'https://user:pw@a.b', 'nope'])('refuses %s', (u) => expect(safeHttpUrl(u)).toBeNull());
   it('knows two-part suffixes', () => expect(siteOf('https://coers.iitm.ac.in/x')).toBe('iitm.ac.in'));
 });
