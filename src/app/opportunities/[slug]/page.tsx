@@ -77,7 +77,7 @@ export default async function OpportunityPage({ params }: Props) {
             <TrackButton opportunityId={l.id} applicationId={mine?.applicationId ?? null} signedIn={!!viewer} />
             {(l.deadlineOn || l.eventStart) && <a className="btn" href={`/api/calendar/${l.slug}`} download>Add to calendar</a>}
             <ShareButton title={l.title} />
-            {viewer && !over && l.deadlineOn && (plan.length > 0 ? <ReminderPicker key={reminders.map((r) => r.id).join()} opportunityId={l.id} active={reminders.map((r) => r.hoursBefore)} choices={plan.map((p) => ({ hours: p.hoursBefore, label: describeHours(p.hoursBefore) }))} formatted={Object.fromEntries(plan.map((p) => [p.hoursBefore, formatInstant(p.scheduledAt, timezone)]))} /> : <p className="hint">The deadline is too close for your reminder times.</p>)}
+            {viewer && !over && l.deadlineOn && (plan.length > 0 ? <ReminderPicker opportunityId={l.id} active={reminders.map((r) => r.hoursBefore)} choices={plan.map((p) => ({ hours: p.hoursBefore, label: describeHours(p.hoursBefore) }))} formatted={Object.fromEntries(plan.map((p) => [p.hoursBefore, formatInstant(p.scheduledAt, timezone)]))} /> : <p className="hint">The deadline is too close for your reminder times.</p>)}
           </div>
         </aside>
 

@@ -5,6 +5,7 @@ import { useState, useTransition, type ReactNode } from 'react';
 import type { ProfileRequest } from '@/contracts';
 import { CATEGORY_DEFAULTS, CATEGORY_SLUGS, COUNTRIES, EDUCATION_LEVELS, SUBCATEGORIES } from '@/lib/taxonomy';
 import { api, hardNavigate, messageOf } from './api';
+import { Button } from './button';
 
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const Group = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <fieldset className="grid gap-5 border-t border-line pt-7"><legend className="float-left w-full font-display text-xl font-semibold">{title}</legend>{hint && <p className="clear-both -mt-3 text-muted">{hint}</p>}<div className="clear-both grid gap-5">{children}</div></fieldset>;
@@ -62,7 +63,7 @@ export function ProfileForm({ initial, timezones }: { initial: ProfileRequest; t
         <label className="check"><input type="checkbox" name="remindersEnabled" defaultChecked={p.remindersEnabled} /><span>Show deadline reminders in the app<span className="hint block">Turning this off cancels reminders you have already set.</span></span></label>
         <fieldset><legend className="font-semibold">Suggest these reminder times</legend>{[[336, '14 days before'], [168, '7 days before'], [72, '3 days before'], [24, '1 day before']].map(([h, l]) => <label key={h} className="check"><input type="checkbox" name="reminderHours" value={h} defaultChecked={p.reminderHours.includes(h as number)} />{l}</label>)}</fieldset>
       </Group>
-      <div className="flex flex-wrap items-center gap-4"><button className="btn btn-primary" disabled={pending}>{pending ? 'Saving…' : 'Save profile'}</button><p role="status" className={message.bad ? 'error' : 'text-muted'}>{message.text}</p></div>
+      <div className="flex flex-wrap items-center gap-4"><Button className="btn btn-primary" disabled={pending}>{pending ? 'Saving…' : 'Save profile'}</Button><p role="status" className={message.bad ? 'error' : 'text-muted'}>{message.text}</p></div>
     </form>
   );
 }
@@ -74,13 +75,13 @@ export function AccountControls() {
   const post = (path: string, body: object) => fetch(`/api/auth/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return (
     <div className="grid max-w-xl gap-5">
-      <div className="flex flex-wrap gap-3"><button type="button" className="btn" onClick={async () => { await post('sign-out', {}); hardNavigate('/'); }}>Sign out</button><a className="btn" href="/api/account/export" download>Download my data</a>{!asking && <button type="button" className="btn btn-danger" onClick={() => setAsking(true)}>Delete account</button>}</div>
+      <div className="flex flex-wrap gap-3"><Button type="button" className="btn" onClick={async () => { await post('sign-out', {}); hardNavigate('/'); }}>Sign out</Button><a className="btn" href="/api/account/export" download>Download my data</a>{!asking && <Button type="button" className="btn btn-danger" onClick={() => setAsking(true)}>Delete account</Button>}</div>
       {asking && (
         <form className="panel grid gap-4" onSubmit={(e) => { e.preventDefault(); const password = new FormData(e.currentTarget).get('password'); start(async () => { const r = await post('delete-user', { password }); if (r.ok) hardNavigate('/'); else setError(r.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'That password is not correct.'); }); }}>
           <p>This permanently deletes your profile, saved listings, applications, notes and reminders.</p>
           <div className="field"><label htmlFor="del-pw">Enter your password to confirm</label><input id="del-pw" name="password" type="password" autoComplete="current-password" required className="input" /></div>
           <p role="alert" className="error empty:hidden">{error}</p>
-          <div className="flex gap-3"><button className="btn btn-danger" disabled={pending}>{pending ? 'Deleting…' : 'Delete my account'}</button><button type="button" className="btn" onClick={() => setAsking(false)}>Keep my account</button></div>
+          <div className="flex gap-3"><Button className="btn btn-danger" disabled={pending}>{pending ? 'Deleting…' : 'Delete my account'}</Button><Button type="button" className="btn" onClick={() => setAsking(false)}>Keep my account</Button></div>
         </form>
       )}
     </div>

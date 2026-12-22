@@ -3,12 +3,13 @@
 import { useState, useTransition } from 'react';
 import { CATEGORY_DEFAULTS, CATEGORY_SLUGS } from '@/lib/taxonomy';
 import { api, messageOf } from './api';
+import { Button } from './button';
 
 export function SubmitForm() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
-  if (sent) return <div className="panel max-w-xl" role="status"><h2>Sent for review</h2><p className="mt-2 text-muted">A moderator will check the official page before anything is published.</p><button type="button" className="btn mt-4" onClick={() => setSent(false)}>Suggest another</button></div>;
+  if (sent) return <div className="panel max-w-xl" role="status"><h2>Sent for review</h2><p className="mt-2 text-muted">A moderator will check the official page before anything is published.</p><Button type="button" className="btn mt-4" onClick={() => setSent(false)}>Suggest another</Button></div>;
   return (
     <form className="grid max-w-xl gap-5" onSubmit={(e) => {
       e.preventDefault();
@@ -22,7 +23,7 @@ export function SubmitForm() {
       <div className="field max-w-52"><label htmlFor="deadlineOn">Deadline, if published</label><input id="deadlineOn" name="deadlineOn" type="date" className="input" /></div>
       <div className="field"><label htmlFor="notes">Anything the reviewer should know (optional)</label><textarea id="notes" name="notes" className="input" maxLength={1000} /></div>
       <p role="alert" className="error empty:hidden">{error}</p>
-      <button className="btn btn-primary justify-self-start" disabled={pending}>{pending ? 'Sending…' : 'Send for review'}</button>
+      <Button className="btn btn-primary justify-self-start" disabled={pending}>{pending ? 'Sending…' : 'Send for review'}</Button>
     </form>
   );
 }
