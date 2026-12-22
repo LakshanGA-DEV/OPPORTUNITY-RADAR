@@ -1,0 +1,44 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { DismissReminder } from '@/components/actions';
+import { ListingRow } from '@/components/listing';
+import { Radar } from '@/components/radar';
+import { PageHeader } from '@/components/ui';
+import { searchQuery } from '@/contracts';
+import { describeHours } from '@/lib/reminders';
+import { homeData, searchListings } from '@/server/listings';
+import { dueReminders } from '@/server/student';
+import { blipsFor, relations, viewContext } from '@/server/view';
+
+export const metadata: Metadata = { title: 'Discover' };
+
+export default async function Discover() {
+  const { viewer, profile, timezone, now } = await viewContext();
+  const [data, matches, due] = await Promise.all([homeData(null), profile ? searchListings(searchQuery.parse({ sort: 'relevance' }), profile) : null, viewer ? dueReminders(viewer.id) : []]);
+  const { blips, sectors } = blipsFor(data.plotted, now, timezone, 40);
+  const recommended = matches?.items.filter((m) => m.recommendation && m.recommendation.score > 0 && m.recommendation.eligibility.verdict !== 'not_eligible').slice(0, 12) ?? [];
+  const related = await relations(viewer?.id, [...recommended, ...data.closing, ...data.recent]);
+  const row = { now, timezone, signedIn: !!viewer };
+  return (
+    <>
+      <PageHeader title={viewer ? `Welcome back, ${viewer.name.split(' ')[0]}` : 'Discover'}>What needs attention first, then what fits you.</PageHeader>
+      {due.length > 0 && (
+        <section className="panel mb-10 !border-signal" aria-labelledby="due">
+          <h2 id="due">Reminders</h2>
+          <ul className="mt-3 grid gap-3">{due.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3"><span><Link className="link font-semibold" href={`/opportunities/${r.listing.slug}`}>{r.listing.title}</Link><span className="block text-muted">Set for {describeHours(r.hoursBefore)} the deadline</span></span><DismissReminder id={r.id} title={r.listing.title} /></li>
+          ))}</ul>
+        </section>
+      )}
+      <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)]">
+        <section aria-labelledby="matches">
+          <h2 id="matches">{profile ? 'Matches for you' : 'Closing soon'}</h2>
+          {!profile && <p className="mt-2 text-muted"><Link className="link" href={viewer ? '/profile' : '/sign-up'}>{viewer ? 'Complete your profile' : 'Create an account'}</Link> to see matches with the reason for each one.</p>}
+          {profile && recommended.length === 0 && <p className="mt-2 text-muted">Nothing matches yet. Add more interests, skills or places in <Link className="link" href="/profile">your profile</Link>.</p>}
+          <ul className="mt-4">{(profile ? recommended : data.closing.map((l) => ({ ...l, recommendation: null }))).map((l) => <ListingRow key={l.id} l={l} {...row} relation={related.get(l.id)} recommendation={l.recommendation} />)}</ul>
+        </section>
+        <aside aria-label="Deadline radar">{blips.length > 0 && <Radar blips={blips} sectors={sectors} />}</aside>
+      </div>
+    </>
+  );
+}
