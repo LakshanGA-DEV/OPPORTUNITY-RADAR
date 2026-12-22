@@ -1,0 +1,26 @@
+# Contacts every real source once and checks that its adapter still understands the answer.
+# Runs when the ingestion code changes, or by hand from the Actions tab. It has no schedule.
+name: Live source check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["src/ingest/**", "data/curated/**", "scripts/check-sources.ts", ".github/workflows/sources.yml"]
+
+permissions:
+  contents: read
+concurrency:
+  group: sources
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run sources:check
