@@ -40,13 +40,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
         <aside className="grid content-start gap-5">
           <div className="panel grid gap-4">
             <h2 className="!text-lg">Stage</h2>
-            <StatusSelect key={status} applicationId={a.id} status={status} label="Application stage" />
+            <StatusSelect applicationId={a.id} status={status} label="Application stage" />
             <p><span className="text-muted">Deadline</span><br />{l.deadlineAt ? formatInstant(l.deadlineAt, timezone) : l.deadlineOn ? `${formatDate(l.deadlineOn)} (no time published)` : l.deadlineKind === 'rolling' ? 'Open all year' : 'Deadline not confirmed'}</p>
             {(l.availability === 'closed' || l.availability === 'expired') && <p className="text-alert">This listing is no longer open.</p>}
             <Link className="btn" href={`/opportunities/${l.slug}`}>View listing</Link>
             <External href={l.officialUrl}>Official page</External>
           </div>
-          {plan.length > 0 && !TERMINAL_APPLICATION_STATUSES.includes(status) && <div className="panel"><ReminderPicker key={reminders.map((r) => r.id).join()} opportunityId={l.id} active={reminders.map((r) => r.hoursBefore)} choices={plan.map((p) => ({ hours: p.hoursBefore, label: describeHours(p.hoursBefore) }))} formatted={Object.fromEntries(plan.map((p) => [p.hoursBefore, formatInstant(p.scheduledAt, timezone)]))} /></div>}
+          {plan.length > 0 && !TERMINAL_APPLICATION_STATUSES.includes(status) && <div className="panel"><ReminderPicker opportunityId={l.id} active={reminders.map((r) => r.hoursBefore)} choices={plan.map((p) => ({ hours: p.hoursBefore, label: describeHours(p.hoursBefore) }))} formatted={Object.fromEntries(plan.map((p) => [p.hoursBefore, formatInstant(p.scheduledAt, timezone)]))} /></div>}
           <DeleteApplication id={a.id} />
         </aside>
       </div>
