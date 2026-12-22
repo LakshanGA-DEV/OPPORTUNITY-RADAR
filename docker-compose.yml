@@ -1,0 +1,12 @@
+# Alternative to `npm run db:start`. Local development only: the password is public.
+services:
+  db:
+    image: postgres:16-alpine
+    ports: ["127.0.0.1:54329:5432"]
+    environment:
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: radar_local_only
+      POSTGRES_DB: opportunity_radar
+    volumes: ["radar-db:/var/lib/postgresql/data"]
+volumes:
+  radar-db:
