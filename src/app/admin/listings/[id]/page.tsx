@@ -22,7 +22,7 @@ export default async function EditListing({ params }: { params: Promise<{ id: st
       <AdminActions path={`/api/admin/listings/${l.id}`} name={l.title} actions={[{ label: 'Mark verified', body: { action: 'verify' }, tone: 'primary', ask: 'What did you check? (optional)', done: 'Marked verified.' }, { label: 'Needs verification', body: { action: 'needs_verification' }, ask: 'Why? (optional)', done: 'Updated.' }, l.closedAt || l.verificationStatus === 'rejected' ? { label: 'Restore', body: { action: 'reopen' }, done: 'Restored.' } : { label: 'Close', body: { action: 'close' }, done: 'Closed.' }, { label: 'Reject', body: { action: 'reject' }, tone: 'danger', ask: 'Reason for rejecting', done: 'Rejected.' }]} />
       <h2 className="mb-4 mt-10">Correct details</h2>
       {l.lockedFields.length > 0 && <p className="hint mb-4">Kept as edited, not synced: {l.lockedFields.join(', ')}.</p>}
-      <ListingEditor key={l.updatedAt.toISOString()} l={{ ...l, deadlineTime: time, deadlineTimezone: zone }} />
+      <ListingEditor version={l.updatedAt.toISOString()} l={{ ...l, deadlineTime: time, deadlineTimezone: zone }} />
       <h2 className="mt-12">Sources</h2><ul className="mt-3">{provenance.map((p) => <li key={p.name} className="border-t border-line py-3"><External href={p.sourceUrl}>{p.name}</External> <span className="text-muted">first seen {p.firstSeenAt.toISOString().slice(0, 10)}, last seen {p.lastSeenAt.toISOString().slice(0, 16).replace('T', ' ')} UTC</span></li>)}</ul>
     </>
   );

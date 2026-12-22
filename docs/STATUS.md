@@ -36,11 +36,21 @@ Run on GitHub Actions and in the build workspace on 22 December 2026.
 | `npm run typecheck` | No errors |
 | `npm test` | 144 passed |
 | `npm run test:integration` | 57 passed, on PostgreSQL 16 |
-| `npm run test:e2e` | 28 passed, in Chromium |
+| `npm run test:e2e` | 33 passed, in Chromium |
 | `npm run sources:check` | 19 of 19 sources read, 0 invalid records, 140 listings |
 | `npm audit` | 0 vulnerabilities |
 
 The code was also broken on purpose in six places (student isolation, the mass-disappearance guard, eligibility, the timezone rule, locked corrections, closed-listing reminders). The tests failed every time, as they should.
+
+### A failure worth recording
+
+The first run on `main` failed one browser test that had passed on the branch. Repeating it on a deliberately slowed machine led to three real defects, all fixed and covered by `tests/e2e/responsive-controls.spec.ts`:
+
+1. **Early clicks were lost, and private notes could reach the address bar.** Buttons looked usable before the page's scripts had loaded. Pressing Enter in that gap made the browser submit the form itself, with the notes in the URL. Buttons that need scripts now stay disabled until the page is ready.
+2. **Confirmations vanished.** "1 reminder set" was erased when the page refreshed its data. This is what failed the test. Stage changes and admin corrections had the same problem.
+3. **Keyboard focus was lost after saving.** Busy buttons now ignore clicks but keep focus.
+
+After the fix, the failing test passed 8 times out of 8 with the processor overloaded.
 
 **Not tested:** macOS and Windows, Safari and Firefox, the Docker Compose file, and any hosted deployment.
 
@@ -64,6 +74,7 @@ Of the 94 internships, 46 are from one employer, and most are in the United Stat
 - **"Skills mentioned"** means the posting contains the word, not that the skill is required.
 - **Some events are weak matches for students.** The conference dataset is general and stays marked "Needs verification".
 - **Registration deadlines for coding contests** are not in the Codeforces API, so only start times are shown.
+- **Changing a stage from the tracker list** moves the row to another group, so its confirmation and keyboard focus are lost there. The application's own page keeps both.
 - **Merged listings lose their old address.** A bookmark to the removed copy shows "page not found".
 
 ## Before going public

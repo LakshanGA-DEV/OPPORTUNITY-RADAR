@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Button } from './button';
 
 export function NavLinks({ signedIn, isAdmin, due }: { signedIn: boolean; isAdmin: boolean; due: number }) {
   const path = usePathname();
@@ -17,7 +18,7 @@ export function NavLinks({ signedIn, isAdmin, due }: { signedIn: boolean; isAdmi
   links.push(signedIn ? ['/profile', 'Profile'] : ['/sign-in', 'Sign in']);
   return (
     <>
-      <button type="button" className="btn btn-small lg:hidden" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen(!open)}>Menu{due > 0 && <span className="tag tag-alert !px-1.5">{due}<span className="sr-only"> due reminders</span></span>}</button>
+      <Button type="button" className="btn btn-small lg:hidden" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen(!open)}>Menu{due > 0 && <span className="tag tag-alert !px-1.5">{due}<span className="sr-only"> due reminders</span></span>}</Button>
       <nav id="site-nav" aria-label="Main" className={`${open ? 'flex' : 'hidden'} w-full flex-col pb-3 lg:flex lg:w-auto lg:flex-row lg:items-center lg:pb-0`}>
         {links.map(([href, label]) => (
           <Link key={href} href={href} className="nav-link" aria-current={path === href || path.startsWith(`${href}/`) ? 'page' : undefined} onClick={() => setOpen(false)}>
