@@ -1,0 +1,47 @@
+# Sources
+
+What I checked on 22 December 2026 before writing any connector, and what I decided.
+
+## In use
+
+| Source | How it is read | Access rule I found | Reads every | Gives deadlines? |
+|---|---|---|---|---|
+| Reviewed program registry (20 programs) | A person reads the organizer's page and records the facts in [`programs.json`](../data/curated/programs.json) | Short factual summaries written for this project, with links | day (file), re-check after 14 days | Yes, when published |
+| Greenhouse boards: Enterpret, CloudSEK, Karya, Razorpay, Stripe, Databricks | [Job Board API](https://developers.greenhouse.io/job-board.html) | Only submitting an application needs a key; reading does not | 12 hours | Field exists, but was empty for every internship seen |
+| Lever sites: Paytm, Wayground, Meesho, CRED, Hevo Data, Merkle Science, Palantir | [Postings API](https://github.com/lever/postings-api) | Published postings are documented as publicly viewable | 12 hours | No |
+| Ashby boards: Composio, Sarvam AI, Notion | [Job posting API](https://developers.ashbyhq.com/docs/public-job-posting-api) | Documented for reading currently published postings | 12 hours | No |
+| Codeforces | [Official API](https://codeforces.com/apiHelp) | Anonymous use allowed, at most one call every two seconds | 12 hours | Start time only |
+| confs.tech dataset | [JSON files on GitHub](https://github.com/tech-conferences/conference-data) | MIT licence | 3 days | Talk-proposal dates |
+
+Some employers had no internship open on the day I checked (Razorpay, Meesho, CRED, Hevo Data, Composio, Sarvam AI). I kept them because the feed works and roles will appear when they are published.
+
+## Not used, and why
+
+| Candidate | Decision |
+|---|---|
+| Devpost | Its terms forbid using automated means to access or scrape the site. Not used. |
+| Major League Hacking events page | No public API found, and the terms forbid reproducing site content without consent. I used it only to discover events, then checked each one on the organizer's own site. |
+| Unstop | I could not find its terms page (two addresses returned "not found") or a documented public API. Without clear permission it stays out. Listings only link to it when an organizer does. |
+| HackerEarth | I did not find a documented public listing API. Not used. |
+| Google Student Ambassador program (India) | Only social posts turned up, no official page I could read. Not listed. |
+| GitHub Campus Experts | The application page needs a login. Not listed. |
+| Indian Academies' Summer Research Fellowship 2027 | Other sites say it closed on 30 November 2026. I could not confirm that on the official page. Not listed. |
+| ETH Zurich summer fellowship 2027 | The official site lists it as closed on 16 December 2026. Not listed. |
+
+## What can and cannot be automated
+
+- **Automated:** employer internships, coding contests, conferences.
+- **Needs a person:** ambassador programs, fellowships, research programs and most hackathons. Their pages have no feed, and wording such as "exceptional second-year students may apply" needs reading.
+
+## Reliability notes from real data
+
+- A **cached** copy of the IIT Madras Road Safety Hackathon page said it closed on 20 December. The **live** page said 26 December. That is why each listing records when its facts were read, and why checks expire.
+- Employer feeds almost never state a deadline. The app shows "Deadline not confirmed" and never estimates one.
+- If a feed suddenly loses more than 60% of its listings, nothing is closed and an administrator is told.
+
+## Adding a source
+
+1. Read its terms and API documentation. Stop if automated reading is not allowed.
+2. For another Greenhouse, Lever or Ashby employer, add one line to [`sources.ts`](../src/ingest/sources.ts).
+3. For a new kind of source, write an adapter in `src/ingest/adapters`, add its host to `ALLOWED_HOSTS`, and add a fixture test.
+4. Run `npm run sources:check`.

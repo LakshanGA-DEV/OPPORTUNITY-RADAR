@@ -1,0 +1,48 @@
+# dependencies and builds
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets: only the example file is ever committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# local databases, dumps and raw feed captures
+.data/
+*.sqlite
+*.db
+*.dump
+*.sql.gz
+snapshots/
+
+# executables and installers
+*.exe
+*.msi
+*.dll
+*.dmg
+*.pkg
+*.app/
+*.bat
+*.apk
+
+# test output, logs, OS and editor files
+test-results/
+playwright-report/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.vercel/
+.claude/
