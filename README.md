@@ -51,19 +51,6 @@ npm run dev                      # http://localhost:3000
 
 To use the admin area, create an account in the app and run `npm run admin:grant -- you@example.com`. To keep listings fresh, leave `npm run worker` running or repeat `npm run sync`.
 
-## How this was built: AI-assisted, human-directed
-
-This project was built **with AI assistance**. I want it to be obvious which parts are my own work.
-
-| Part of the work | Who did it |
-|---|---|
-| The idea, the product brief, the categories, the data-integrity rules (never invent a deadline, fee or eligibility) and the quality gates | Me |
-| Source research, architecture, code, tests, reading the 20 program pages, and the first draft of this README | AI-assisted: Claude (Anthropic) |
-| The listings | The employers and organizers linked on each page, and the confs.tech community |
-| Checking that it is correct | Automated tests, including tests that were proven to fail when the code is broken on purpose |
-
-If I rewrite or extend parts myself, I will list them here.
-
 ## Tech stack
 
 | Layer | Choice | Why |
