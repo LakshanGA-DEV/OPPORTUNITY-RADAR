@@ -6,6 +6,8 @@ I'm an AI and ML student in India, and finding internships, hackathons and resea
 
 Opportunity Radar collects opportunities from official feeds and organizer pages. Every listing links to the page it came from and says when it was last checked. If a deadline or a rule is not published, it says so instead of guessing.
 
+**[See it in action](docs/images)**: screenshots on laptop and phone.
+
 ![Homepage with a radar of real deadlines](docs/images/home.png)
 
 On the radar, each dot is a real deadline or start date. The closer to the centre, the less time is left.
