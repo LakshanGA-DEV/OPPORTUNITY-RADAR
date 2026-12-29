@@ -29,7 +29,7 @@ export default async function Discover() {
         <section className="panel mb-10 !border-signal" aria-labelledby="due">
           <h2 id="due">Reminders</h2>
           <ul className="mt-3 grid gap-3">{due.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3"><span><Link className="link font-semibold" href={`/opportunities/${r.listing.slug}`}>{r.listing.title}</Link><span className="block text-muted">Set for {describeHours(r.hoursBefore)} the deadline</span></span><DismissReminder id={r.id} title={r.listing.title} /></li>
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3"><span><Link className="link font-semibold" href={`/opportunities/${r.listing.slug}`}>{r.listing.title}</Link><span className="block text-muted">Set for {describeHours(r.hoursBefore)} the deadline</span></span><span className="flex items-center gap-2"><DismissReminder id={r.id} title={r.listing.title} /></span></li>
           ))}</ul>
         </section>
       )}

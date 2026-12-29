@@ -15,7 +15,7 @@ test('says when only some words match, and how a word was read', async ({ page }
   await page.goto('/opportunities?q=machine+learning+reykjavik');
   await expect(page.getByText(/These match some of them, closest first/)).toBeVisible();
   await page.goto('/opportunities?q=remote+intern');
-  await expect(page.getByText('Read “remote” as Remote. Put a word in quotes to search for it exactly.')).toBeVisible();
+  await expect(page.getByText('Read “remote” as remote only. Put a word in quotes to search for it exactly.')).toBeVisible();
 });
 
 test('a saved search shows what is new, once', async ({ page }) => {

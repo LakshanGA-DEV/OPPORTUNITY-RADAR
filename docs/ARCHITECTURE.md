@@ -37,9 +37,17 @@ flowchart LR
 
 **Eligibility and matching are separate.** The match score is a fixed list of points in `src/lib/recommend.ts`. Eligibility is checked rule by rule. A failed rule always beats a high score.
 
-**Reminders follow the deadline.** When a sync or an administrator moves a deadline, waiting reminders are rescheduled, and one already shown comes back if the deadline was extended past it.
+**Reminders follow the facts.** Reminders are worked out again whenever a deadline, listing, stage, setting or timezone changes (`replanReminders` in `src/server/maintenance.ts`). One stopped by a passed deadline comes back if the deadline is extended.
+
+**Derived fields are always recomputed.** Address, expiry and search words come from one function, `derivedFrom`, applied to the final row. A correction locked by an administrator therefore stays searchable after every sync.
+
+**Old addresses keep working.** When listings merge, the removed address is kept in `old_slugs` and leads to the listing that stayed.
 
 **Search order.** The words decide the order of a best-match search. For a student with a profile, listings whose published criteria rule them out go to the bottom, unless the search is their exact title.
+
+**Reading a search.** Words such as "remote" or "paid" become filters (`src/lib/query.ts`), and quotes turn that off. If nothing matches, the closest known word is tried (`src/lib/spelling.ts`), then partial matches. The page always says when it did either.
+
+**Saved searches** store the filter link and when it was last opened. "New" is counted when a page is read, so nothing runs in the background.
 
 **Privacy is enforced twice.** Services filter by student, and every query on private tables also runs as a restricted PostgreSQL role with row-level security. A forgotten filter returns nothing instead of someone else's notes.
 
@@ -56,4 +64,4 @@ flowchart LR
 
 ## Database
 
-21 tables. Catalogue: `opportunities`, `opportunity_sources` (many-to-many provenance), `sources`, `sync_runs`, `duplicate_candidates`, `categories`. Private: `profiles`, `saved_opportunities`, `applications`, `application_events`, `checklist_items`, `notifications`. Moderation: `submissions`, `reports`, `audit_log`. The rest belong to sign-in and rate limits. Migrations are in `drizzle/`.
+23 tables. Catalogue: `opportunities`, `opportunity_sources` (many-to-many provenance), `old_slugs`, `sources`, `sync_runs`, `duplicate_candidates`, `categories`. Private: `profiles`, `saved_opportunities`, `saved_searches`, `applications`, `application_events`, `checklist_items`, `notifications`. Moderation: `submissions`, `reports`, `audit_log`. The rest belong to sign-in and rate limits. Migrations are in `drizzle/`.

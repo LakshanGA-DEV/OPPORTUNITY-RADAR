@@ -7,15 +7,15 @@ import { clip, sentences } from './text';
 const INTERN = /\bintern(s|ship|ships)?\b/i;
 const NOT_INTERN = /\bintern(ship)?s?\s+(program\s+)?(manager|recruiter|coordinator|lead|mentor)\b|\b(recruiter|coordinator|manager)\b.*\binternship\s+program/i;
 export const isInternship = (title: string, employmentType?: string | null) =>
-  !NOT_INTERN.test(title) && (INTERN.test(title) || /^intern(ship)?s?$/i.test(employmentType?.trim() ?? ''));
+  !NOT_INTERN.test(title) && (INTERN.test(title) || INTERN.test(employmentType ?? ''));
 
 const SUBCATEGORY_RULES: [Subcategory, RegExp][] = [
   ['ai_ml', /\b(machine learning|deep learning|ai|ml|nlp|computer vision|llm|genai|artificial intelligence)\b/i],
   ['security', /\b(security|threat|penetration|offensive|soc analyst|infosec)\b/i],
-  ['hardware', /\b(hardware|embedded|firmware|fpga|vlsi|asic|robotics|electrical|mechanical)\b/i],
+  ['hardware', /\b((analog|digital|circuit|rf|chip|silicon) design|signal processing|hardware|embedded|firmware|fpga|vlsi|asic|robotics|electrical|mechanical)\b/i],
   // "Data Scientist, Research" is a data role; "Research Scientist" is not.
   ['data', /\bdata (scientist|science|engineer(ing)?|analyst|analytics)\b/i],
-  ['research', /\b(research|researcher|scientist)\b/i],
+  ['research', /\b(research|researcher|scientist)\b|\br&d\b/i],
   // The role itself outranks the team it serves: recruiting for product teams is still recruiting.
   ['business', /\b(talent acquisition|recruit\w*|human resources|hr|marketing(?! data| analy\w+| scien\w+)|sales(?! engineer| data| analy\w+))\b/i],
   ['web_mobile', /\b(front[- ]?end|full[- ]?stack|web|android|ios|mobile)\b/i],
@@ -24,7 +24,7 @@ const SUBCATEGORY_RULES: [Subcategory, RegExp][] = [
   ['software', /\b(software|developer|devops|platform|infrastructure|engineer(ing)?)\b/i],
   ['design', /\b(design|designer|ux|ui)\b/i],
   ['product', /\bproduct\b/i],
-  ['business', /\b(business|marketing|sales|finance|financial|strategy|operations|ops|hr|human resources|talent|recruit\w*|people|legal|account|partnerships?|content|communications?|consult\w*|analyst|tax|audit|trad(er|ing)|economist|compliance|invest(ment|or)|corporate access|founder['’]?s office|sdr|bdr|coordinat\w+|procurement|customer (success|experience|support))\b/i],
+  ['business', /\b(process improvement|business|marketing|sales|finance|financial|strategy|operations|ops|hr|human resources|talent|recruit\w*|people|legal|account|partnerships?|content|communications?|consult\w*|analyst|tax|audit|trad(er|ing)|economist|compliance|invest(ment|or)|corporate access|founder['’]?s office|sdr|bdr|coordinat\w+|procurement|customer (success|experience|support))\b/i],
 ];
 export function subcategoryOf(title: string): Subcategory {
   return SUBCATEGORY_RULES.find(([, re]) => re.test(title))?.[0] ?? 'other';
@@ -138,19 +138,19 @@ export function modeOf(text: string): 'remote' | 'hybrid' | 'onsite' | 'unspecif
 /* ---------- Requirements ---------- */
 
 const CANDIDATES = /\b(undergraduate|bachelor['’]?s|master['’]?s|masters|MS|PhD)\s+candidates?\b/i;
-const ASKS_FOR_STUDY = /\b(pursu\w+|enrol\w+|graduat\w+|degree|student|undergraduate|final[- ]year|penultimate|(master['’]?s|masters|MS|PhD) candidates?)\b/i;
+const ASKS_FOR_STUDY = /\b(pursu\w+|enrol\w+|graduat\w+|degree|students?|undergraduates?|final[- ]year|penultimate|(master['’]?s|masters|MS|PhD) candidates?)\b/i;
 const NOT_ABOUT_APPLICANT = /\b(our (customers|clients|mission|founders|team)|equal opportunity|regardless of|without regard|veteran|benefits include)\b/i;
 const STUDYING_NOW = /\b(pursu\w+|enrol\w+|currently|working towards?)\b/i;
 /** A year tied to graduating, as opposed to any other date in the same sentence. */
 const GRADUATION_YEAR = /\bgraduat\w*[^.;]{0,60}?\b20[2-3]\d\b|\bdegree\b[^.;]{0,60}?\b(expected|from|between|completed|conferred)\b[^.;]{0,40}?\b20[2-3]\d\b|\bcompletion of (your|a|the|their) (degree|studies)\b[^.;]{0,40}?\b20[2-3]\d\b|\b20[2-3]\d\s+(pass[- ]?outs?|graduates?|batch)\b/i;
 /** A sentence that asks the applicant for a level of study, rather than one that merely mentions it. */
-const STATES_LEVEL = /\b(pursu\w+|enrol\w+|student|working towards?|final[- ]year|penultimate|currently|degree|will graduate|graduat(e|ing) (in|with|between|by|before|after|from))\b/i;
+const STATES_LEVEL = /\b(pursu\w+|enrol\w+|students?|working towards?|final[- ]year|penultimate|currently|degree|will graduate|graduat(e|ing) (in|with|between|by|before|after|from))\b/i;
 const RULES_OUT = /\b(cannot|can not|must not|not be (currently )?enrolled|not required|not have)\b/i;
 /** A diploma alone is usually a minimum for any job, so only wording about current school leavers counts. */
 const SCHOOL_LEAVER = /\b(graduating (from )?high school|high school (students?|seniors?)|high school certificate of graduation|(enrolled )?in high school)\b/i;
 // Short forms such as BE, BS and MS count only in capitals with degree-like words around them: "be" is a verb.
 const LEVELS: [EducationLevel, RegExp[]][] = [
-  ['bachelors', [/\b(bachelor(['’]?s)?|b\.?\s?tech|b\.?sc|bca|undergraduate)\b/i, /\bB\.[ES]\.|\bB[ES]\b(?=\s*([/,)]|or\b|in\b|degree\b))/]],
+  ['bachelors', [/\b(bachelor(['’]?s)?|b\.?\s?tech|b\.?sc|bca|undergraduates?)\b/i, /\bB\.[ES]\.|\bB[ES]\b(?=\s*([/,)]|or\b|in\b|degree\b))/]],
   ['masters', [/\b(master['’]s|masters|master (of|degree)|m\.?\s?tech|m\.?sc|mba|mca|pgdm|graduate student|postgraduates?)\b/i, /\bM\.[SE]\.|\bMS\b(?=\s*([/,)]|or\b|in\b|degree\b|candidates?\b))/]],
   ['phd', [/\b(ph\.?\s?d|doctora\w+)\b/i]],
 ];
@@ -169,23 +169,37 @@ export type Requirements = {
 
 const AMOUNT = /[$€£₹]\s?\d|\b(INR|USD|EUR|GBP|CHF|SGD|CAD)\s?\d|\b(salary|pay|compensation|stipend)\s*[:–-]\s*\d+\s?k\b/i;
 /** Help with costs is a benefit, not pay. */
-const COST_HELP = /\b(housing|commut\w+|travel|relocation|meal|food|wellness|internet|home office|learning|education|equipment)\s+(and\s+\w+\s+)?stipend\b/gi;
+const COST_HELP = /\b(housing|commut\w+|travel|relocation|meal|lunch|food|gym|phone|wellness|internet|home office|learning|education|equipment)\s+(and\s+\w+\s+)?stipend\b|\bstipend to (assist|help|support) (you )?with (relocation|housing|travel|moving|commut\w+)\b/gi;
+/** "$2,400 per week" at the start of a line is a rate of pay. Inside a sentence it could be a product's price. */
+const RATE_LINE = /^[^\p{L}\p{N}]*[$€£₹]\s?\d[\d,.]*[kK]?(\s?(—|–|-|to)\s?[$€£₹]?\s?\d[\d,.]*[kK]?)?\s?(per|an?|\/)\s?(hour|week|month|year)\b/iu;
 const AMOUNT_ALONE = /^[^\p{L}\p{N}]*((INR|USD|EUR|GBP|CHF|SGD|CAD|[$€£₹])\s?)?\d[\d,.]*[kK]?(\s?(—|–|-|to)\s?[$€£₹]?\s?\d[\d,.]*[kK]?)?\s?(INR|USD|EUR|GBP|CHF|SGD|CAD)?(\s?(per|an?|\/)\s?(hour|week|month|year))?$/u;
 const PAY_WORDS = /\b(salary|pay|hourly|monthly|compensation|stipend)\b/i;
 const PAY_PROMISED = /\b(competitive|industry[- ]leading|attractive|generous)\s+(\w+\s+){0,2}?(salary|stipend|compensation|pay)\b|\bpaid\s+([\w-]+\s+){0,3}?(internship|co-?op|position|program(me)?|role|fellowship)\b/i;
 
-/** The sentence that says the role pays: an amount first, then an amount printed on its own line, then a plain statement. */
+/** The sentence that says the role pays, clearest first: unpaid, an amount, a stipend, a rate on its own line, a plain promise. */
 function paySentence(text: string | null, all: string[]): string | undefined {
-  const short = all.filter((s) => s.length < 600);
-  const stated = short.find((s) => /\b(stipend|unpaid)\b/i.test(s.replace(COST_HELP, ''))) ?? short.find((s) => PAY_WORDS.test(s) && AMOUNT.test(s));
-  if (stated) return stated;
+  const tidy = (s: string) => s.replace(/^[^\p{L}\p{N}$€£₹]+/u, '').replace(/^(Compensation|Salary|Pay|Benefits)(?=[A-Z][a-z])/, '');
+  // Splitting into sentences separates "Stipend:" from its amount, so a label is put back in front of what follows it.
+  const short: string[] = [];
+  for (const s of all) {
+    const label = short.at(-1);
+    if (label && label.endsWith(':') && label.length < 80 && PAY_WORDS.test(label)) short[short.length - 1] = `${label} ${s}`;
+    else short.push(s);
+  }
+  const found = (test: (s: string) => boolean) => short.find((s) => s.length < 600 && test(s));
+  const stated = found((s) => /\bunpaid\b(?!\s+(leave|time|absence|overtime|breaks?)\b)/i.test(s))
+    ?? found((s) => PAY_WORDS.test(s) && AMOUNT.test(s) && !/\b(customers?|users?|clients?) pay\b/i.test(s))
+    ?? found((s) => /\bstipend\b/i.test(s.replace(COST_HELP, '')))
+    ?? found((s) => RATE_LINE.test(s));
+  if (stated) return tidy(stated);
   const lines = (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
   const at = lines.findIndex((l) => AMOUNT.test(l) && AMOUNT_ALONE.test(l));
   if (at >= 0 && PAY_WORDS.test(text!)) {
-    const heading = lines[at - 1];
-    return heading && heading.length < 80 && /\b(rate|range|salary|pay|compensation|stipend)\b/i.test(heading) ? `${heading}: ${lines[at]}` : lines[at];
+    const heading = lines[at - 1]?.replace(/\s*:$/, '');
+    return heading && heading.length < 80 && /\b(rate|range|salary|pay|compensation|stipend)\b/i.test(heading) ? `${tidy(heading)}: ${lines[at]}` : lines[at];
   }
-  return short.find((s) => PAY_PROMISED.test(s));
+  const promised = found((s) => PAY_PROMISED.test(s));
+  return promised && tidy(promised);
 }
 
 export function requirementsIn(title: string, text: string | null): Requirements {
@@ -202,7 +216,8 @@ export function requirementsIn(title: string, text: string | null): Requirements
     const asks = study.filter((s) => !RULES_OUT.test(s));
     const named = (s: string) => LEVELS.filter(([, patterns]) => patterns.some((re) => re.test(s))).map(([level]) => level);
     // What someone is studying now outranks a degree they are only expected to hold already.
-    const current = asks.filter((s) => STUDYING_NOW.test(s) && named(s).length);
+    // "Pursuing an MBA; Bachelor's degree required" names both in one sentence, so its parts are read apart.
+    const current = asks.flatMap((s) => s.split(/;(?!\s*or\b)/)).filter((s) => STUDYING_NOW.test(s) && named(s).length);
     for (const s of current.length ? current : asks.filter((t) => STATES_LEVEL.test(t) || CANDIDATES.test(t))) for (const level of named(s)) found.add(level);
     levels = LEVELS.map(([l]) => l).filter((l) => found.has(l));
     if (!levels.length && asks.some((s) => SCHOOL_LEAVER.test(s))) levels = ['high_school'];
@@ -241,7 +256,7 @@ export function requirementsIn(title: string, text: string | null): Requirements
     experienceRequirements: experience ? clip(experience, 300) : null,
     duration: length ?? null,
     compensationSentence: pay ? clip(pay, 300) : null,
-    unpaid: pay ? /\bunpaid\b/i.test(pay) : false,
+    unpaid: pay ? /\bunpaid\b(?!\s+(leave|time|absence|overtime|breaks?)\b)/i.test(pay) : false,
   };
 }
 

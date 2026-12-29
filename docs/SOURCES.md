@@ -7,21 +7,23 @@ What was checked on 22 December 2026 before any connector was written, and what 
 | Source | How it is read | Access rule | Reads every | Gives deadlines? |
 |---|---|---|---|---|
 | Reviewed program registry (20 programs) | A person reads the organizer's page and records the facts in [`programs.json`](../data/curated/programs.json) | Short factual summaries written for this project, with links | day (file), re-check after 14 days | Yes, when published |
-| Greenhouse boards: CloudSEK, Karya, Razorpay, Stripe, Databricks, Rubrik, Cloudflare, Figma | [Job Board API](https://developers.greenhouse.io/job-board.html) | Only submitting an application needs a key; reading does not | 12 hours | Field exists, but was empty for every internship seen |
-| Lever sites: Paytm, Wayground, Meesho, CRED, Hevo Data, Merkle Science, Palantir | [Postings API](https://github.com/lever/postings-api) | Published postings are documented as publicly viewable | 12 hours | No |
-| Ashby boards: Composio, Sarvam AI, Notion | [Job posting API](https://developers.ashbyhq.com/docs/public-job-posting-api) | Documented for reading currently published postings | 12 hours | No |
+| Greenhouse boards: CloudSEK, Karya, Razorpay, Stripe, Databricks, Rubrik, Cloudflare, Figma, MongoDB, SingleStore, Point72 | [Job Board API](https://developers.greenhouse.io/job-board.html) | Only submitting an application needs a key; reading does not | 12 hours | Field was empty for every internship seen. A date or "rolling" stated in the text is used |
+| Lever sites: Paytm, Wayground, Meesho, CRED, Hevo Data, Merkle Science, Palantir, Drivetrain, Mactores, Weekday, Paytm Payments | [Postings API](https://github.com/lever/postings-api) | Published postings are documented as publicly viewable | 12 hours | Only when the text states one |
+| Ashby boards: Composio, Sarvam AI, Notion, Airbound, Human Archive, Interview Kickstart, Hex | [Job posting API](https://developers.ashbyhq.com/docs/public-job-posting-api) | Documented for reading currently published postings | 12 hours | Only when the text states one |
 | Codeforces | [Official API](https://codeforces.com/apiHelp) | Anonymous use allowed, at most one call every two seconds | 12 hours | Start time only |
 | confs.tech dataset | [JSON files on GitHub](https://github.com/tech-conferences/conference-data) | MIT licence | 3 days | Talk-proposal dates |
 
 Some employers had no internship open on the day of the check (Razorpay, Meesho, CRED, Hevo Data, Composio, Sarvam AI). They stay because the feed works and roles will appear when they are published.
 
-Rubrik, Cloudflare and Figma were added on 29 December 2026. The live source check read each of their boards that day with no invalid records.
+Fourteen employers were added on 29 December 2026: Rubrik, Cloudflare, Figma, MongoDB, SingleStore, Point72, Drivetrain, Mactores, Weekday, Paytm Payments, Airbound, Human Archive, Interview Kickstart and Hex. The live source check read each of their boards that day with no invalid records.
+
+**Weekday** also recruits for clients it does not name. Those postings are skipped, because a student cannot check who the employer is.
 
 ## Turned off
 
 | Source | What happened |
 |---|---|
-| Enterpret (Greenhouse) | It worked on 22 December. On 29 December the board answered "not found", and the company's careers page linked to Rippling, which this app cannot read yet. It stays listed as turned off. |
+| Enterpret (Greenhouse) | It worked on 22 December. On 29 December the board answered "not found", and the company's careers page linked to Rippling, which this app cannot read. No documented public Rippling job feed was found, only an undocumented one, so it is not used. Enterpret stays listed as turned off. |
 
 If a feed goes away for good, give its entry a `retired` reason instead of deleting it. It is then turned off and the reason is shown on the Sources page.
 
@@ -46,7 +48,7 @@ If a feed goes away for good, give its entry a `retired` reason instead of delet
 ## Reliability notes from real data
 
 - A **cached** copy of the IIT Madras Road Safety Hackathon page said it closed on 20 December. The **live** page said 26 December. That is why each listing records when its facts were read, and why checks expire.
-- Employer feeds almost never state a deadline. The app shows "Deadline not confirmed" and never estimates one.
+- Employer feeds almost never state a deadline. If the posting text names one clear full date, or says hiring is rolling, that is shown with the sentence it came from. Otherwise the app says "Deadline not confirmed" and never estimates one.
 - If a feed suddenly loses more than 60% of its listings, nothing is closed and an administrator is told.
 
 ## Adding a source

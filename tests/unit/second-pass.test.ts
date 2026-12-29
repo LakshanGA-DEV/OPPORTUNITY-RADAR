@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ADAPTERS } from '@/ingest/adapters';
-import { modeOf, parsePlace, requirementsIn, statedDeadline, subcategoryOf } from '@/ingest/extract';
+import { isInternship, modeOf, parsePlace, requirementsIn, statedDeadline, subcategoryOf } from '@/ingest/extract';
 import type { Transport } from '@/ingest/types';
 import { closestWord } from '@/lib/spelling';
 import { understand } from '@/lib/query';
@@ -91,4 +91,29 @@ describe('spelling suggestions', () => {
   const known = ['python', 'machine', 'learning', 'databricks', 'intern', 'interns', 'java', 'javascript', 'stripe'];
   it.each([['pyhton', 'python'], ['lerning', 'learning'], ['databrics', 'databricks'], ['mashine', 'machine'], ['javascrpt', 'javascript']])('%s becomes %s', (typo, word) => expect(closestWord(typo, known)).toBe(word));
   it.each(['python', 'zzzzzz', 'ml', 'lava'])('leaves %s alone', (word) => expect(closestWord(word, known)).toBeNull());
+});
+
+describe('wording found in a third group of employers', () => {
+  it.each([['One position for MSc students in signal processing.', ['masters']], ['Suited to motivated Master’s students in physics.', ['masters']], ['Open to undergraduate students.', ['bachelors']]])('reads the plural in "%s"', (text, expected) => expect(read(text).educationLevels).toEqual(expected));
+  it('separates the degree being studied from one already held in the same sentence', () => expect(read('Currently pursuing an MBA; Bachelor’s degree in engineering required.').educationLevels).toEqual(['masters']));
+  it('keeps both when the second is an alternative', () => expect(read('Currently pursuing a Master’s; or a PhD in statistics.').educationLevels).toEqual(['masters', 'phd']));
+  it.each(['$2,400 per week for our 11-week internship.', '₹25,000 a month.', '$54/hour'])('counts "%s" as pay', (text) => expect(read(text).compensationSentence).toBeTruthy());
+  it.each(['Customers pay $20 per month for our product.', 'We process $5 a week per user.'])('does not count the price in "%s"', (text) => expect(read(text).compensationSentence).toBeNull());
+  it.each([['Advanced R&D - Internship - Analog Design', 'hardware'], ['Digital Design Intern (ASIC)', 'hardware'], ['Signal Processing Intern', 'hardware'], ['Advanced R&D Intern', 'research'], ['Process Improvement Intern', 'business'], ['Digital Marketing Design Intern', 'business'], ['Communication System Modelling, R&D Intern', 'research']])('%s is %s', (title, field) => expect(subcategoryOf(title)).toBe(field));
+  it('accepts "Internship/Co-op" as the feed’s own type', () => expect([isInternship('Process Improvement [Summer 2027]', 'Internship/Co-op'), isInternship('Firmware Engineer', 'Full time (Intern)'), isInternship('Firmware Engineer', 'Full-time')]).toEqual([true, true, false]));
+});
+
+describe('the pay sentence a student sees', () => {
+  const pay = (text: string) => read(text).compensationSentence;
+  it.each([
+    ['Additional benefits may include a stipend to assist with relocation.\nThe monthly salary range is $6,500 to $8,500.', 'The monthly salary range is $6,500 to $8,500.'],
+    ['CompensationThe monthly salary range is $6,500 to $8,500.', 'The monthly salary range is $6,500 to $8,500.'],
+    ['Our base salary range in India is:\n₹50,000—₹60,000 INR', 'Our base salary range in India is: ₹50,000—₹60,000 INR'],
+    ['- $2,400 per week for our internship', '$2,400 per week for our internship'],
+    ['Stipend:\n₹20,000 per month', 'Stipend: ₹20,000 per month'],
+    ['This is an unpaid internship. Our product has a salary report from $5.', 'This is an unpaid internship.'],
+  ])('%s', (text, shown) => expect(pay(text)).toBe(shown));
+  it('does not take a lunch stipend as pay', () => expect(pay('Perks include a lunch stipend and swag.')).toBeNull());
+  it('does not take help with relocation as pay', () => expect(pay('Benefits include a stipend to assist with relocation.')).toBeNull());
+  it('does not read unpaid leave as an unpaid role', () => expect(read('Staff may take unpaid leave.').unpaid).toBe(false));
 });

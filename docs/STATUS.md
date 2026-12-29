@@ -10,7 +10,9 @@ The repository held only a one-line README, so there was no code to reuse or pro
 
 ## Fixed on 29 December 2026
 
-Bugs found by reviewing the code and running it on real postings. Each now has a test.
+Bugs found by reviewing the code and running it on real postings, in two passes. Each now has a test.
+
+### First pass
 
 | Bug | Effect |
 |---|---|
@@ -28,36 +30,54 @@ Smaller fixes cover pay written on its own line, "Meta" matching "Metabase", "US
 
 Added the same day: removable filter chips, a filter for what your profile rules out, ineligible roles last in searches, your skills marked on each posting, similar listings, a "Needs your attention" list, a spreadsheet download, an Add to Google Calendar link, a calendar month with every dated listing, and three more employers.
 
+### Second pass
+
+| Bug | Effect |
+|---|---|
+| Reminders stopped by a passed deadline, a closed listing or a setting never came back | A student who relied on them got nothing after an extension |
+| Changing timezone did not move 9 am reminders | Reminders arrived at the wrong hour |
+| Skill and place filters matched parts of words | "Java" showed JavaScript, "US" showed Australia |
+| A sync overwrote the address and search words of an administrator's correction | The listing could not be found by its corrected title |
+| A merged listing's old address showed "page not found" | Broken bookmarks |
+| Facts gained in a merge were not searchable | Missing results |
+| Changing a stage from the tracker list lost its confirmation and keyboard focus | Unclear whether it had saved |
+| Similar opportunities ignored the profile | Showed roles you are ruled out of |
+| "Remote Sensing" and "Hybrid Cloud" were read as ways of working | Wrong tags |
+| A housing stipend was read as pay | A role looked paid without evidence |
+| Different roles at one employer were flagged as duplicates | 7 of 9 pairs in the review queue were noise |
+
+Added: saved searches with a count of new listings, typing-mistake help, words like "remote" and "paid" understood in a search, deadlines stated in posting text, and 11 more employers. No feature was removed and no colour, font or theme file was changed.
+
 ## Requirements
 
 | Requirement | State | Evidence |
 |---|---|---|
 | Runs locally | Done | Setup from the README tested on a clean copy, on Linux, on 22 December |
-| Real retrieval from every source in use | Done | [Live source check](https://github.com/LakshanGA-DEV/OPPORTUNITY-RADAR/actions/workflows/sources.yml) on 29 December: all 21 active sources read. One closed board is turned off |
+| Real retrieval from every source in use | Done | [Live source check](https://github.com/LakshanGA-DEV/OPPORTUNITY-RADAR/actions/workflows/sources.yml) on 29 December: all 32 active sources read. One closed board is turned off |
 | Traceable source for each listing | Done | Source link, method, first seen, last verified and last changed on each page |
 | Deadlines, timezones, expiry | Done | Unit and integration tests, including daylight saving and "Anywhere on Earth" |
 | Duplicates controlled | Done | Cross-source merge and "do not merge" tests |
 | Search, filters, pages | Done | Tested, also without JavaScript |
 | Accounts, permissions, private data | Done | Row-level security tests; one student cannot reach another's data |
-| Saved, tracker, reminders, calendar | Done | Full journey tested in a browser |
+| Saved listings and searches, tracker, reminders, calendar | Done | Full journey tested in a browser |
 | Admin, moderation, action log | Done | Tested |
 | Accessibility | Partly | Automated WCAG 2.2 AA checks pass on every page in both themes, plus keyboard tests. **No test with a real screen reader yet.** |
-| Performance | Partly | Four main pages took under 0.1 s from a local server with 159 listings. **No load test.** |
+| Performance | Partly | Four main pages took under 0.05 s from a local server with 214 listings. **No load test.** |
 | Security | Partly | Attack-style tests pass and `npm audit` reports 0 known vulnerabilities. **No outside review.** |
 | Email and push reminders | Not built | In-app only, on purpose: there are no buttons that do nothing |
 
 ## Test results
 
-Run on 29 December 2026. The source check ran on GitHub Actions and the rest in the build workspace. GitHub Actions runs the tests again on each pull request.
+Run on 29 December 2026. Upgrading a database made by the previous version was also tried: its saved listings were kept, and syncing twice added no duplicates. The source check ran on GitHub Actions and the rest in the build workspace. GitHub Actions runs the tests again on each pull request.
 
 | Command | Result |
 |---|---|
 | `npm run lint` | No errors or warnings |
 | `npm run typecheck` | No errors |
-| `npm test` | 206 passed |
-| `npm run test:integration` | 79 passed, on PostgreSQL 16 |
-| `npm run test:e2e` | 40 passed, in Chromium |
-| `npm run sources:check` | 21 of 21 active sources read, 0 invalid records |
+| `npm test` | 309 passed |
+| `npm run test:integration` | 117 passed, on PostgreSQL 16 |
+| `npm run test:e2e` | 46 passed, in Chromium |
+| `npm run sources:check` | 32 of 32 active sources read, 0 invalid records |
 | `npm audit` | 0 vulnerabilities |
 
 For the first version, the code was also broken on purpose in six places (student isolation, the mass-disappearance guard, eligibility, the timezone rule, locked corrections, closed-listing reminders). The tests failed every time, as they should.
@@ -78,14 +98,16 @@ After the fix, the failing test passed 8 times out of 8 with the processor overl
 
 | Type | Current listings |
 |---|---|
-| Internships | 115 |
+| Internships | 170 |
 | Developer events | 21 |
 | Hackathons and contests | 9 (and 3 expired) |
 | Builder programs | 6 |
 | Research | 3 (and 1 expired) |
 | Ambassador programs | 1 |
 
-Of the 115 internships, 46 are from one employer and 19 are in India. 145 of the 155 current listings have no confirmed deadline.
+Of the 170 internships, 46 are from one employer and 40 are in India. 191 of the 210 current listings have no confirmed deadline.
+
+Paytm Payments was read through its internship filter for these figures, which gave 7 roles. The live check of the full feed found 8.
 
 ## Known problems
 
@@ -94,10 +116,11 @@ Of the 115 internships, 46 are from one employer and 19 are in India. 145 of the
 - **"Skills mentioned"** means the posting contains the word, not that the skill is required.
 - **Some events are weak matches for students.** The conference dataset is general and stays marked "Needs verification".
 - **Registration deadlines for coding contests** are not in the Codeforces API, so only start times are shown.
-- **Changing a stage from the tracker list** moves the row to another group, so its confirmation and keyboard focus are lost there. The application's own page keeps both.
-- **Merged listings lose their old address.** A bookmark to the removed copy shows "page not found".
+- **About 1 fact in 10 can be wrong** on an employer the rules have not seen. See [ACCURACY.md](ACCURACY.md).
+- **Typing-mistake help** only knows words that appear in current listings, and corrects towards those.
+- **"New" in a saved search** means added to this app since you last looked, not newly published by the employer.
+- **Addresses lost in merges made before this version** cannot be recovered. Merges from now on keep them.
 - **Enterpret is turned off.** Its jobs moved to Rippling, which has no reader here. On an existing installation, listings read from the old board age into "Due for re-checking".
-- **Similar opportunities ignores your profile,** so it can show a role you are ruled out of.
 
 ## Before going public
 
@@ -110,10 +133,10 @@ Of the 115 internships, 46 are from one employer and 19 are in India. 145 of the
 
 Chosen from the gaps above.
 
-1. **More India sources:** find 15 to 20 more Indian employers on Greenhouse, Lever and Ashby. Each is one line of code.
-2. **More reviewed programs:** ambassador and research programs first, since they are the thinnest categories.
-3. **Email reminders,** which also unlock password resets.
+1. **More reviewed programs:** ambassador and research programs first, since they are the thinnest categories.
+2. **Email reminders,** which also unlock password resets.
+3. **More India sources.** Each Greenhouse, Lever or Ashby employer is one line of code.
 4. **Page-change alerts for reviewed programs,** so a moderator knows which official page changed instead of re-reading all of them.
-5. **A larger accuracy sample** from more kinds of employer, marked by a second reader.
+5. **A second reader** for the accuracy answers, and postings from smaller employers.
 
 Later: browser extension to save a page, shared team trackers for hackathons, more languages.

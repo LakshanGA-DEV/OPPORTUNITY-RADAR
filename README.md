@@ -15,8 +15,11 @@ On the radar, each dot is a real deadline or start date. The closer to the centr
 ## What it does
 
 - **Finds:** internships, hackathons and coding contests, ambassador programs, research, builder programs and developer events.
-- **Searches and filters:** by India, city, skill, field, remote, no fee, pay and closing soon. Each active filter can be removed on its own.
+- **Searches and filters:** by India, city, skill, field, remote, no fee, pay and closing soon. Filters match whole words, so "Java" does not bring JavaScript roles.
+- **Forgives typing mistakes:** "machine lerning" shows machine learning results and says so. "remote paid internship" is read as remote and paid.
+- **Saves searches:** and shows how many new listings each one has since I last looked.
 - **Ranks for me:** with a profile, roles I'm ruled out of drop to the bottom of a best-match search, and one tick hides them.
+- **Reads deadlines in postings:** if the text states one clear date, or says hiring is rolling, that is shown with the employer's own sentence.
 - **Checks eligibility:** compares my year, degree and country with the published rules and shows each one as met, not met or not published. It tells me CERN's summer program needs three completed years and I will only have two.
 - **Explains matches:** "Recommended because it matches your interest in AI and machine learning…" The scoring is a short list of points, not a black box.
 - **Shows my skills:** which skills a posting mentions that are already in my profile, and similar listings below it.
@@ -40,6 +43,14 @@ The listings are real ones: job feeds as read on 29 December 2026, and hand-revi
 |---|---|
 | ![Search, best match first](docs/images/search-best-match.png) | ![Removable filters](docs/images/filters.png) |
 
+| Typing mistakes corrected | Words like "remote" and "paid" understood |
+|---|---|
+| ![Typing mistakes corrected](docs/images/search-typo.png) | ![Words like remote and paid understood](docs/images/search-understood.png) |
+
+| A saved search, with new listings marked | Saved listings and searches |
+|---|---|
+| ![A saved search, with new listings marked](docs/images/saved-search.png) | ![Saved listings and searches](docs/images/saved.png) |
+
 | Only what I can apply for | Hackathons and contests |
 |---|---|
 | ![Only what I can apply for](docs/images/eligible-only.png) | ![Hackathons and contests](docs/images/hackathons.png) |
@@ -50,13 +61,17 @@ The listings are real ones: job feeds as read on 29 December 2026, and hand-revi
 |---|---|
 | ![Deadline and actions](docs/images/detail.png) | ![Can you apply?](docs/images/eligibility.png) |
 
-| Your skills in the posting | Similar opportunities |
+| Rolling deadline, in the employer's words | Your skills in the posting |
 |---|---|
-| ![Your skills in the posting](docs/images/skills.png) | ![Similar opportunities](docs/images/similar.png) |
+| ![Rolling deadline, in the employer's words](docs/images/deadline-from-text.png) | ![Your skills in the posting](docs/images/skills.png) |
 
-| Where it came from | Report a problem |
+| Similar opportunities | Where it came from |
 |---|---|
-| ![Where it came from](docs/images/sources-of-listing.png) | ![Report a problem](docs/images/report.png) |
+| ![Similar opportunities](docs/images/similar.png) | ![Where it came from](docs/images/sources-of-listing.png) |
+
+| Report a problem | Suggest an opportunity |
+|---|---|
+| ![Report a problem](docs/images/report.png) | ![Suggest an opportunity](docs/images/suggest.png) |
 
 ### My account
 
@@ -64,9 +79,9 @@ The listings are real ones: job feeds as read on 29 December 2026, and hand-revi
 |---|---|
 | ![Create an account](docs/images/sign-up.png) | ![Profile](docs/images/profile.png) |
 
-| Discover: reminders and matches | Saved |
+| Discover: reminders, new results and matches | Sources |
 |---|---|
-| ![Discover: reminders and matches](docs/images/discover.png) | ![Saved](docs/images/saved.png) |
+| ![Discover: reminders, new results and matches](docs/images/discover.png) | ![Sources](docs/images/sources.png) |
 
 | Application tracker | One application |
 |---|---|
@@ -75,10 +90,6 @@ The listings are real ones: job feeds as read on 29 December 2026, and hand-revi
 | My calendar | Calendar of everything |
 |---|---|
 | ![My calendar](docs/images/calendar-mine.png) | ![Calendar of everything](docs/images/calendar.png) |
-
-| Suggest an opportunity | Sources |
-|---|---|
-| ![Suggest an opportunity](docs/images/suggest.png) | ![Sources](docs/images/sources.png) |
 
 ### Admin
 
@@ -110,13 +121,21 @@ The listings are real ones: job feeds as read on 29 December 2026, and hand-revi
 
 ## Where the listings come from
 
-19 employer job feeds (Greenhouse, Lever and Ashby, all through their documented public APIs), the Codeforces API, the open confs.tech dataset, and 20 programs read by hand from their official pages. One of the employer feeds, Enterpret, is turned off because the company moved to a hiring system this app cannot read yet.
+29 employer job feeds (Greenhouse, Lever and Ashby, all through their documented public APIs), the Codeforces API, the open confs.tech dataset, and 20 programs read by hand from their official pages. On 29 December 2026 they held 210 current listings, 40 of them internships in India. A 30th employer, Enterpret, is turned off because it moved to a hiring system this app cannot read yet.
 
 Devpost forbids automated reading, so it is not used. The full list, with every source I rejected and why, is in [docs/SOURCES.md](docs/SOURCES.md).
 
 ## How accurate is it?
 
-Degree, graduation year, pay, duration, field and country are read from posting text by rules. On 22 internship postings from three employers the rules had not been written against, 119 of 130 answers were right on the first run (91.5%, up from 88.5% with the earlier rules). I then fixed what that run exposed. Method and limits: [docs/ACCURACY.md](docs/ACCURACY.md).
+Degree, graduation year, pay, duration, field and country are read from posting text by rules. I check the rules on postings they have never seen, marking the right answers from the text first:
+
+| Unseen postings | Right on the first run |
+|---|---|
+| 22 from 3 employers | 91.5% |
+| 50 from 10 employers | 89.0% |
+| 30 from 5 more employers, after fixing the misses above | 93.7% |
+
+So expect roughly 9 facts in 10 to be right on a new employer. After each run I fixed what it exposed. I marked the answers alone, and the samples are small. Method, filter accuracy and limits: [docs/ACCURACY.md](docs/ACCURACY.md).
 
 ## Run it
 
@@ -135,6 +154,14 @@ npm run db:migrate
 npm run db:bootstrap
 npm run sync -- --all            # reads every source, takes about a minute
 npm run dev                      # http://localhost:3000
+```
+
+Already have an older copy? Update it with:
+
+```bash
+git pull && npm install
+npm run db:migrate && npm run db:bootstrap
+npm run sync -- --all
 ```
 
 To use the admin area, create an account in the app and run `npm run admin:grant -- you@example.com`. To keep listings fresh, leave `npm run worker` running or repeat `npm run sync`.

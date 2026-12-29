@@ -17,13 +17,13 @@ export function understand(q: string): Understood {
     // Words in quotes are always searched for exactly as typed.
     if ((w === 'remote' && !next.startsWith('sens')) || (w === 'hybrid' && !/^(cloud|vehicle|electric)/.test(next))) {
       out.mode = w;
-      out.read.push({ word: w, as: w === 'remote' ? 'Remote' : 'Hybrid' });
+      out.read.push({ word: w, as: `${w} only` });
     } else if (w === 'paid') {
       out.paid = true;
-      out.read.push({ word: w, as: 'Pays or gives a stipend' });
+      out.read.push({ word: w, as: 'paid only' });
     } else if (SYMBOL_SKILLS[w]) {
       out.skills.push(SYMBOL_SKILLS[w]);
-      out.read.push({ word: w, as: `mentions ${SYMBOL_SKILLS[w]}` });
+      out.read.push({ word: w, as: `the skill ${SYMBOL_SKILLS[w]}` });
     } else if (SHORT_FORMS[w]) {
       kept.push(SHORT_FORMS[w]);
       out.read.push({ word: w, as: SHORT_FORMS[w] });
