@@ -29,9 +29,11 @@ for (const theme of ['dark', 'light']) {
       await page.getByRole('button', { name: 'Track application' }).click();
       await expect(page).toHaveURL(/\/tracker\/.{36}/);
       const [{ id }] = await query<{ id: string }>(`select id from opportunities where title = 'Fixture Hack 2027'`) as [{ id: string }];
+      // A saved search with something new shows on Saved and Discover.
+      await query(`insert into saved_searches (user_id, query, seen_at) select id, 'q=machine', now() - interval '30 days' from "user" on conflict do nothing`);
       // A due next step puts the "needs your attention" panel on the tracker.
       await query(`update applications set next_action = 'Draft the idea', next_action_on = current_date`);
-      for (const p of [new URL(page.url()).pathname, `/admin/listings/${id}`, ...PRIVATE, '/opportunities?region=india&mode=remote&eligible=1']) await check(page, p);
+      for (const p of [new URL(page.url()).pathname, `/admin/listings/${id}`, ...PRIVATE, '/opportunities?region=india&mode=remote&eligible=1', '/opportunities?q=machine+lerning', '/opportunities?q=remote+intern']) await check(page, p);
     });
   });
 }

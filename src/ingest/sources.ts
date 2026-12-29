@@ -7,8 +7,8 @@ const GREENHOUSE = { retrievalMethod: 'Greenhouse Job Board API (JSON, no key)',
 const LEVER = { retrievalMethod: 'Lever Postings API (JSON, no key)', documentationUrl: 'https://github.com/lever/postings-api', permissionNote: 'Lever documents that postings in the published state are publicly viewable through this API.' };
 const ASHBY = { retrievalMethod: 'Ashby job posting API (JSON, no key)', documentationUrl: 'https://developers.ashbyhq.com/docs/public-job-posting-api', permissionNote: 'Ashby documents this endpoint for reading an employer’s currently published postings.' };
 
-const employer = (adapter: 'greenhouse' | 'lever' | 'ashby', board: string, organization: string, homepage: string): SourceDefinition => ({
-  id: `${adapter}-${board.toLowerCase()}`, name: `${organization} careers`, homepage, sourceType: 'employer_feed', isOfficial: true, adapter, config: { board, organization },
+const employer = (adapter: 'greenhouse' | 'lever' | 'ashby', board: string, organization: string, homepage: string, options: { skipPhrase?: string } = {}): SourceDefinition => ({
+  id: `${adapter}-${board.toLowerCase()}`, name: `${organization} careers`, homepage, sourceType: 'employer_feed', isOfficial: true, adapter, config: { board, organization, ...options },
   ...{ greenhouse: GREENHOUSE, lever: LEVER, ashby: ASHBY }[adapter], syncIntervalMinutes: 12 * HOUR, staleAfterHours: 72,
 });
 
@@ -44,6 +44,14 @@ export const SOURCES: SourceDefinition[] = [
   employer('greenhouse', 'rubrik', 'Rubrik', 'https://www.rubrik.com/company/careers'),
   employer('greenhouse', 'cloudflare', 'Cloudflare', 'https://www.cloudflare.com/careers/'),
   employer('greenhouse', 'figma', 'Figma', 'https://www.figma.com/careers/'),
+  employer('greenhouse', 'mongodb', 'MongoDB', 'https://www.mongodb.com/company/careers'),
+  employer('greenhouse', 'singlestore', 'SingleStore', 'https://www.singlestore.com/careers/'),
+  employer('greenhouse', 'point72', 'Point72', 'https://careers.point72.com/'),
+  employer('lever', 'drivetrain', 'Drivetrain', 'https://jobs.lever.co/drivetrain'),
+  employer('lever', 'mactores', 'Mactores', 'https://jobs.lever.co/mactores'),
+  // Weekday also recruits for clients it does not name. A student cannot check who those employers are.
+  employer('lever', 'weekdayworks', 'Weekday', 'https://jobs.lever.co/weekdayworks', { skipPhrase: 'role is for one of our clients' }),
+  employer('lever', 'paytmpayments', 'Paytm Payments', 'https://jobs.lever.co/paytmpayments'),
   employer('lever', 'paytm', 'Paytm', 'https://jobs.lever.co/paytm'),
   employer('lever', 'Wayground', 'Wayground', 'https://jobs.lever.co/Wayground'),
   employer('lever', 'meesho', 'Meesho', 'https://jobs.lever.co/meesho'),
@@ -51,6 +59,10 @@ export const SOURCES: SourceDefinition[] = [
   employer('lever', 'hevodata', 'Hevo Data', 'https://jobs.lever.co/hevodata'),
   employer('lever', 'merklescience', 'Merkle Science', 'https://jobs.lever.co/merklescience'),
   employer('lever', 'palantir', 'Palantir', 'https://www.palantir.com/careers/'),
+  employer('ashby', 'airbound', 'Airbound', 'https://jobs.ashbyhq.com/airbound'),
+  employer('ashby', 'humanarchive', 'Human Archive', 'https://jobs.ashbyhq.com/humanarchive'),
+  employer('ashby', 'interview-kickstart', 'Interview Kickstart', 'https://jobs.ashbyhq.com/interview-kickstart'),
+  employer('ashby', 'hex', 'Hex', 'https://jobs.ashbyhq.com/hex'),
   employer('ashby', 'composio', 'Composio', 'https://jobs.ashbyhq.com/composio'),
   employer('ashby', 'sarvam', 'Sarvam AI', 'https://jobs.ashbyhq.com/sarvam'),
   employer('ashby', 'notion', 'Notion', 'https://www.notion.com/careers'),

@@ -92,3 +92,6 @@ export const COUNTRIES: Record<string, string> = {
   HR: 'Croatia', SI: 'Slovenia', SK: 'Slovakia', IS: 'Iceland', QA: 'Qatar',
 };
 export const countryName = (code: string | null | undefined) => (code ? (COUNTRIES[code] ?? code) : null);
+
+/** A program can be open all year. An employer's "rolling basis" only means there is no fixed date: it closes when filled. */
+export const rollingLabel = (category: string) => (category === 'internship' ? 'Rolling, no fixed date' : 'Open all year');

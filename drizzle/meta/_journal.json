@@ -15,6 +15,13 @@
       "when": 1797958855395,
       "tag": "0001_access_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798522210792,
+      "tag": "0002_saved_searches",
+      "breakpoints": true
     }
   ]
 }

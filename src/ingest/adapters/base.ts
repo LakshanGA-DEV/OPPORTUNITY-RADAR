@@ -35,4 +35,4 @@ export function blank(): Omit<NormalizedOpportunity, 'externalId' | 'sourceUrl' 
   };
 }
 
-export const boardConfig = z.object({ board: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), organization: z.string().min(1) });
+export const boardConfig = z.object({ board: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), organization: z.string().min(1), /** Postings containing this phrase are left out. */ skipPhrase: z.string().min(5).optional() });

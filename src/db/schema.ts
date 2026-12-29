@@ -282,6 +282,12 @@ export const syncRuns = pgTable('sync_runs', {
   events: jsonb('events').notNull().$type<SyncEvent[]>().default([]),
 }, (t) => [index('sync_runs_source_idx').on(t.sourceId, t.startedAt)]).enableRLS();
 
+/** Addresses of listings that were merged into another one, so old links keep working. */
+export const oldSlugs = pgTable('old_slugs', {
+  slug: text('slug').primaryKey(),
+  opportunityId: uuid('opportunity_id').notNull().references(() => opportunities.id, { onDelete: 'cascade' }),
+}).enableRLS();
+
 export const duplicateCandidates = pgTable('duplicate_candidates', {
   id: uuid('id').primaryKey().defaultRandom(),
   leftId: uuid('left_id').notNull().references(() => opportunities.id, { onDelete: 'cascade' }),
@@ -386,6 +392,15 @@ export const savedOpportunities = pgTable('saved_opportunities', {
   opportunityId: uuid('opportunity_id').notNull().references(() => opportunities.id, { onDelete: 'cascade' }),
   savedAt: instant('saved_at').notNull().defaultNow(),
 }, (t) => [unique('saved_once').on(t.userId, t.opportunityId), ownRows('saved_opportunities')]).enableRLS();
+
+/** A search the student wants to come back to. `query` is the canonical address query, so each is stored once. */
+export const savedSearches = pgTable('saved_searches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: owner(),
+  query: text('query').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  seenAt: instant('seen_at').notNull().defaultNow(),
+}, (t) => [unique('search_saved_once').on(t.userId, t.query), ownRows('saved_searches')]).enableRLS();
 
 export const applications = pgTable('applications', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -8,14 +8,15 @@ import { searchQuery } from '@/contracts';
 import { profileGaps } from '@/lib/recommend';
 import { describeHours } from '@/lib/reminders';
 import { homeData, searchListings } from '@/server/listings';
-import { dueReminders } from '@/server/student';
+import { dueReminders, listSearches } from '@/server/student';
 import { blipsFor, relations, viewContext } from '@/server/view';
 
 export const metadata: Metadata = { title: 'Discover' };
 
 export default async function Discover() {
   const { viewer, profile, timezone, now } = await viewContext();
-  const [data, matches, due] = await Promise.all([homeData(null), profile ? searchListings(searchQuery.parse({ sort: 'relevance' }), profile) : null, viewer ? dueReminders(viewer.id) : []]);
+  const [data, matches, due, searches] = await Promise.all([homeData(null), profile ? searchListings(searchQuery.parse({ sort: 'relevance' }), profile) : null, viewer ? dueReminders(viewer.id) : [], viewer ? listSearches(viewer.id) : []]);
+  const withNews = searches.filter((s) => s.fresh > 0);
   const { blips, sectors } = blipsFor(data.plotted, now, timezone, 40);
   const recommended = matches?.items.filter((m) => m.recommendation && m.recommendation.score > 0 && m.recommendation.eligibility.verdict !== 'not_eligible').slice(0, 12) ?? [];
   const related = await relations(viewer?.id, [...recommended, ...data.closing, ...data.recent]);
@@ -30,6 +31,12 @@ export default async function Discover() {
           <ul className="mt-3 grid gap-3">{due.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3"><span><Link className="link font-semibold" href={`/opportunities/${r.listing.slug}`}>{r.listing.title}</Link><span className="block text-muted">Set for {describeHours(r.hoursBefore)} the deadline</span></span><DismissReminder id={r.id} title={r.listing.title} /></li>
           ))}</ul>
+        </section>
+      )}
+      {withNews.length > 0 && (
+        <section className="panel mb-10" aria-labelledby="news">
+          <h2 id="news">New in your saved searches</h2>
+          <ul className="mt-3 grid gap-2">{withNews.map((s) => <li key={s.id}><Link className="link font-semibold" href={s.href}>{s.name}</Link> <span className="tag tag-signal ml-2">{s.fresh} new</span></li>)}</ul>
         </section>
       )}
       {gaps.length > 0 && <p className="panel mb-10">Add your {gaps.length === 1 ? gaps[0] : `${gaps.slice(0, -1).join(', ')} and ${gaps.at(-1)}`} to <Link className="link" href="/profile">your profile</Link> for sharper matches and clearer eligibility.</p>}

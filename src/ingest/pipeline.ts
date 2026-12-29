@@ -9,7 +9,7 @@ import { log } from '@/lib/log';
 import { CATEGORY_DEFAULTS, CATEGORY_SLUGS, countryName, SUBCATEGORIES } from '@/lib/taxonomy';
 import { canonicalizeUrl, safeHttpUrl } from '@/lib/url';
 import { CITY_ALIASES, shortNamesFor } from '@/lib/aliases';
-import { rescheduleReminders } from '@/server/maintenance';
+import { replanReminders } from '@/server/maintenance';
 import { ADAPTERS } from './adapters';
 import { compareListings } from './dedupe';
 import { mergeInto } from './merge';
@@ -49,7 +49,7 @@ export function rejectReason(o: NormalizedOpportunity): string | null {
   return null;
 }
 
-const ALIASES: Record<string, string> = { ai_ml: 'AI ML AIML artificial intelligence machine learning', data: 'data science analytics', software: 'software engineering SDE developer', security: 'cybersecurity infosec', web_mobile: 'web frontend android ios', open_source: 'open source oss' };
+const ALIASES: Record<string, string> = { ai_ml: 'AI ML AIML artificial intelligence machine learning', data: 'data science analytics', software: 'software engineering SDE developer', security: 'cybersecurity cyber security infosec', web_mobile: 'web development frontend front end android ios', open_source: 'open source oss' };
 
 export function searchTextFor(o: Pick<NormalizedOpportunity, 'category' | 'subcategory' | 'skills' | 'themes' | 'city' | 'region' | 'countries' | 'locationText' | 'participationMode'>): string {
   const category = CATEGORY_DEFAULTS[o.category];
@@ -65,8 +65,11 @@ function toRow(o: NormalizedOpportunity, staleAfterHours: number): Omit<NewOppor
   };
 }
 
+/** Fields worked out from other fields. Recomputed from the row as it will be stored, so a locked correction counts. */
+export const derivedFrom = (row: Opportunity) => ({ canonicalUrl: canonicalizeUrl(row.officialUrl), expiresAt: computeExpiry(row), searchText: searchTextFor(row as unknown as NormalizedOpportunity) });
+
 /** Raised when the rules that derive stored fields change, so the next sync rewrites them. */
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;
 
 /** Fingerprint of the facts, ignoring when they were read. */
 export function contentHash(o: NormalizedOpportunity): string {
@@ -103,6 +106,7 @@ async function storeItem(tx: Transaction, source: Source, o: NormalizedOpportuni
       // Seeing identical facts again is a fresh check of them.
       const seen = primary && opportunity.verificationStatus === 'verified' && o.verificationStatus === 'verified' ? { lastVerifiedAt: fresher } : {};
       if (Object.keys({ ...reopened, ...seen }).length) await tx.update(opportunities).set({ ...reopened, ...seen }).where(eq(opportunities.id, opportunity.id));
+      if (reopened.closedAt === null) await replanReminders(tx, { opportunityId: opportunity.id }, now);
       tally.unchanged++;
       return;
     }
@@ -115,11 +119,8 @@ async function storeItem(tx: Transaction, source: Source, o: NormalizedOpportuni
       patch.conflicts = open;
       if (open.length) patch.verificationStatus = opportunity.verificationStatus;
     }
-    // Deadline fields travel together. If a reviewer fixed the deadline, its expiry stays with it.
-    if (opportunity.lockedFields.some((f) => f.startsWith('deadline'))) delete (patch as Partial<NewOpportunity>).expiresAt;
-    else if (!primary) patch.expiresAt = computeExpiry({ ...opportunity, ...patch } as Opportunity);
-    await tx.update(opportunities).set({ ...patch, ...reopened, updatedAt: now }).where(eq(opportunities.id, opportunity.id));
-    await rescheduleReminders(tx, opportunity.id, now);
+    await tx.update(opportunities).set({ ...patch, ...derivedFrom({ ...opportunity, ...patch } as Opportunity), ...reopened, updatedAt: now }).where(eq(opportunities.id, opportunity.id));
+    await replanReminders(tx, { opportunityId: opportunity.id }, now);
     tally.updated++;
     return;
   }
@@ -127,7 +128,9 @@ async function storeItem(tx: Transaction, source: Source, o: NormalizedOpportuni
   const link = { sourceId: source.id, externalId: o.externalId, sourceUrl: o.sourceUrl, contentHash: hash, sourceUpdatedAt: o.sourceUpdatedAt, firstSeenAt: now, lastSeenAt: now };
   const near = await tx.select().from(opportunities).where(and(eq(opportunities.category, o.category), ne(opportunities.verificationStatus, 'rejected')));
   const fromHere = new Set((await tx.select({ id: opportunitySources.opportunityId }).from(opportunitySources).where(eq(opportunitySources.sourceId, source.id))).map((r) => r.id));
-  const scored = near.map((c) => ({ candidate: c, match: compareListings({ ...o }, c) })).filter((x) => x.match.score >= 0.7).sort((a, b) => b.match.score - a.match.score);
+  const scored = near.map((c) => ({ candidate: c, match: compareListings({ ...o }, c) })).filter((x) => x.match.score >= 0.7)
+    // One employer's "Operations Intern" and "Strategy Intern" share most words and are different jobs.
+    .filter((x) => !fromHere.has(x.candidate.id) || x.match.reasons.includes('Same title')).sort((a, b) => b.match.score - a.match.score);
 
   // Two entries inside one source are separate by that source's own account, so they are never merged automatically.
   const twin = scored.find((x) => x.match.certain && !fromHere.has(x.candidate.id));
@@ -140,9 +143,8 @@ async function storeItem(tx: Transaction, source: Source, o: NormalizedOpportuni
       const upgraded = { ...base, ...withoutLocked(row, base.lockedFields) } as Opportunity;
       patch = { ...withoutLocked(row, base.lockedFields), ...mergeInto(upgraded, base, 'previous', now), conflicts: [] };
     } else patch = mergeInto(base, row as Partial<Opportunity>, source.id, now);
-    patch.expiresAt = computeExpiry({ ...base, ...patch } as Opportunity);
-    await tx.update(opportunities).set({ ...patch, updatedAt: now }).where(eq(opportunities.id, base.id));
-    await rescheduleReminders(tx, base.id, now);
+    await tx.update(opportunities).set({ ...patch, ...derivedFrom({ ...base, ...patch } as Opportunity), updatedAt: now }).where(eq(opportunities.id, base.id));
+    await replanReminders(tx, { opportunityId: base.id }, now);
     await tx.insert(opportunitySources).values({ opportunityId: base.id, ...link });
     tally.merged++;
     note('info', `Merged "${o.title}" into an existing listing: ${twin.match.reasons.join(', ').toLowerCase()}`);

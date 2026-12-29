@@ -3,8 +3,10 @@ import { REGIONS, searchQuery, SORTS } from '@/contracts';
 import { CATEGORY_DEFAULTS, CATEGORY_SLUGS, PARTICIPATION_MODES, SUBCATEGORIES, type CategorySlug, type ParticipationMode, type Subcategory } from '@/lib/taxonomy';
 import { activeFilters, FLAGS, searchHref } from '@/lib/filters';
 import { listCategories, searchListings } from '@/server/listings';
+import { canonicalQuery, listSearches } from '@/server/student';
 import { relations, viewContext } from '@/server/view';
 import { ListingRow } from './listing';
+import { MarkSeen, SaveSearch } from './searches';
 import { EmptyState, PageHeader } from './ui';
 
 export type RawParams = Promise<Record<string, string | string[] | undefined>>;
@@ -17,7 +19,7 @@ export async function Explorer({ params, preset }: { params: RawParams; preset?:
   const raw = await params;
   const f = searchQuery.parse(preset ? { ...raw, category: preset } : raw);
   const { viewer, profile, timezone, now } = await viewContext();
-  const [result, categories] = await Promise.all([searchListings(f, profile), listCategories()]);
+  const [result, categories, searches] = await Promise.all([searchListings(f, profile), listCategories(), viewer ? listSearches(viewer.id) : []]);
   const related = await relations(viewer?.id, result.items);
   const path = preset ? CATEGORY_DEFAULTS[preset].path : '/opportunities';
   const title = preset ? (categories.find((c) => c.slug === preset)?.plural ?? CATEGORY_DEFAULTS[preset].plural) : 'All opportunities';
@@ -25,6 +27,9 @@ export async function Explorer({ params, preset }: { params: RawParams; preset?:
   const own = { ...f, category: preset ? [] : f.category };
   // "Hide ones my profile rules out" means nothing until there is a profile to compare with.
   const flags = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).filter((k) => k !== 'eligible' || profile);
+  const query = canonicalQuery(f);
+  const kept = searches.find((s) => s.query === query);
+  const isNew = (l: { firstDiscoveredAt: Date }) => !!kept && l.firstDiscoveredAt > kept.seenAt;
   const chips = activeFilters(profile ? own : { ...own, eligible: false });
   const active = Number(!preset && f.category.length > 0) + Number(f.field.length > 0) + Number(f.mode.length > 0) + Number(f.region !== 'any') + Number(!!f.place) + Number(!!f.skill) + flags.filter((k) => f[k]).length;
 
@@ -64,10 +69,15 @@ export async function Explorer({ params, preset }: { params: RawParams; preset?:
               {chips.length > 1 && <li><Link className="link text-[.92rem]" href={path}>Remove all</Link></li>}
             </ul>
           )}
+          {(chips.length > 0 || preset) && <SaveSearch query={query} savedId={kept?.id ?? null} signedIn={!!viewer} />}
+          {!!kept?.fresh && <MarkSeen id={kept.id} />}
+          {result.read.length > 0 && <p className="hint mt-3">Read {result.read.map((r) => `“${r.word}” as ${r.as}`).join(' and ')}. Put a word in quotes to search for it exactly.</p>}
+          {result.notice?.kind === 'corrected' && <p className="panel mt-4" role="status">Nothing matches “{f.q}”. Showing results for <strong>{result.notice.to}</strong> instead.</p>}
+          {result.notice?.kind === 'partial' && <p className="panel mt-4" role="status">Nothing matches every word in “{f.q}”. These match some of them, closest first.</p>}
           {result.total === 0 ? (
             <div className="mt-5"><EmptyState title="Nothing matches those filters" href={path} action="Clear all filters"><p>Try fewer filters or a shorter search. Many employers do not publish deadlines or eligibility, so filters on those hide listings that might still suit you.</p></EmptyState></div>
           ) : (
-            <ul className="mt-3">{result.items.map((l) => <ListingRow key={l.id} l={l} now={now} timezone={timezone} signedIn={!!viewer} relation={related.get(l.id)} recommendation={l.recommendation} />)}</ul>
+            <ul className="mt-3">{result.items.map((l) => <ListingRow key={l.id} l={l} now={now} timezone={timezone} signedIn={!!viewer} relation={related.get(l.id)} recommendation={l.recommendation} note={isNew(l) && <p className="mt-2"><span className="tag tag-signal">New since you last looked</span></p>} />)}</ul>
           )}
           {result.pages > 1 && (
             <nav aria-label="Pages" className="mt-7 flex justify-between gap-3">

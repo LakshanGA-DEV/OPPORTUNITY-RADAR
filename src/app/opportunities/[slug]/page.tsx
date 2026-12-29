@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Countdown, ReminderPicker, ReportForm, SaveButton, ShareButton, TrackButton } from '@/components/actions';
 import { ListingRow } from '@/components/listing';
@@ -9,7 +9,7 @@ import { REPORT_REASONS } from '@/contracts';
 import { evaluateEligibility, VERDICT_LABEL } from '@/lib/eligibility';
 import { daysUntil, formatAgo, formatDate, formatInstant, formatRange } from '@/lib/dates';
 import { describeHours, planReminders } from '@/lib/reminders';
-import { CATEGORY_DEFAULTS, countryName, DEFAULT_REMINDER_HOURS, EDUCATION_LEVELS, PARTICIPATION_MODES, SUBCATEGORIES, type CategorySlug, type EducationLevel, type ParticipationMode, type Subcategory } from '@/lib/taxonomy';
+import { CATEGORY_DEFAULTS, countryName, DEFAULT_REMINDER_HOURS, EDUCATION_LEVELS, PARTICIPATION_MODES, rollingLabel, SUBCATEGORIES, type CategorySlug, type EducationLevel, type ParticipationMode, type Subcategory } from '@/lib/taxonomy';
 import { hostOf, KNOWN_PLATFORMS, siteOf } from '@/lib/url';
 import { listingWarnings } from '@/lib/warnings';
 import { skillKey } from '@/lib/aliases';
@@ -31,10 +31,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <><dt>{name}</dt><dd>{children || <span className="text-muted">Not specified</span>}</dd></>;
 
 export default async function OpportunityPage({ params }: Props) {
-  const l = await getListing((await params).slug);
+  const { slug } = await params;
+  const l = await getListing(slug);
   if (!l) notFound();
+  // This listing was merged into another one, which keeps its own address.
+  if (l.slug !== slug) permanentRedirect(`/opportunities/${l.slug}`);
   const { viewer, profile, timezone, now } = await viewContext();
-  const [provenance, reminders, similar] = await Promise.all([getProvenance(l.id), viewer ? remindersFor(viewer.id, l.id) : [], similarListings(l)]);
+  const [provenance, reminders, similar] = await Promise.all([getProvenance(l.id), viewer ? remindersFor(viewer.id, l.id) : [], similarListings(l, profile)]);
   const related = await relations(viewer?.id, [l, ...similar]);
   const have = new Set((profile?.skills ?? []).map(skillKey));
   const shared = l.skills.filter((s) => have.has(skillKey(s))).length;
@@ -76,7 +79,7 @@ export default async function OpportunityPage({ params }: Props) {
                   {l.deadlineAt && l.deadlineTimezone && l.deadlineTimezone !== timezone && <p className="hint">Published by the organizer as {formatInstant(l.deadlineAt, l.deadlineTimezone)}, converted to your time.</p>}
                   {!l.deadlineAt && <p className="hint">The organizer published a date but no closing time{days !== null && days >= 0 ? `. ${days === 0 ? 'That is today' : `${days} day${days === 1 ? '' : 's'} away`}` : ''}.</p>}
                 </>
-              ) : <p className="mt-1 font-display text-xl font-semibold">{l.deadlineKind === 'rolling' ? 'Open all year' : 'Deadline not confirmed'}</p>}
+              ) : <p className="mt-1 font-display text-xl font-semibold">{l.deadlineKind === 'rolling' ? rollingLabel(l.category) : 'Deadline not confirmed'}</p>}
               {l.deadlineNote && <p className="hint mt-1">{l.deadlineNote}</p>}
               {l.deadlineAt && !over && <div className="mt-3"><Countdown at={l.deadlineAt.toISOString()} /></div>}
             </div>

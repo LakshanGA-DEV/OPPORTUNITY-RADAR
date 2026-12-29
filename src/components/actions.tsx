@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/taxonomy';
 import { api, messageOf } from './api';
 import { Button, useReady } from './button';
@@ -58,15 +58,24 @@ export function TrackButton({ opportunityId, applicationId, signedIn }: { opport
   );
 }
 
-export function StatusSelect({ applicationId, status, label }: { applicationId: string; status: ApplicationStatus; label: string }) {
+/** On the tracker list a new stage moves the row, which builds this control again somewhere else on the page. */
+let justMoved: { id: string; text: string } | null = null;
+
+export function StatusSelect({ applicationId, status, label, moves }: { applicationId: string; status: ApplicationStatus; label: string; moves?: boolean }) {
+  const select = useRef<HTMLSelectElement>(null);
   const router = useRouter();
   const ready = useReady();
   const [value, setValue] = useState(status);
-  const [message, setMessage] = useState({ text: '', bad: false });
+  const [message, setMessage] = useState(() => ({ text: moves && justMoved?.id === applicationId ? justMoved.text : '', bad: false }));
   const [pending, start] = useTransition();
+  useEffect(() => {
+    if (!moves || justMoved?.id !== applicationId) return;
+    justMoved = null;
+    select.current?.focus();
+  }, [moves, applicationId]);
   return (
     <div>
-      <select className="input" aria-label={label} value={value} disabled={!ready} aria-disabled={pending || undefined} onChange={(e) => {
+      <select ref={select} className="input" aria-label={label} value={value} disabled={!ready} aria-disabled={pending || undefined} onChange={(e) => {
         if (pending) return;
         const next = e.target.value as ApplicationStatus;
         const before = value;
@@ -74,7 +83,9 @@ export function StatusSelect({ applicationId, status, label }: { applicationId: 
         start(async () => {
           try {
             await api(`/api/applications/${applicationId}`, 'PATCH', { status: next });
-            setMessage({ text: `Moved to ${APPLICATION_STATUSES[next]}.`, bad: false });
+            const text = `Moved to ${APPLICATION_STATUSES[next]}.`;
+            setMessage({ text, bad: false });
+            if (moves) justMoved = { id: applicationId, text };
             router.refresh();
           } catch (error) { setValue(before); setMessage({ text: messageOf(error), bad: true }); }
         });

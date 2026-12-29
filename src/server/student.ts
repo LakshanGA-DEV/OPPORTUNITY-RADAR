@@ -2,15 +2,17 @@ import 'server-only';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import type { z } from 'zod';
-import type { applicationPatch, ProfileRequest } from '@/contracts';
+import { searchQuery, type applicationPatch, type ProfileRequest, type SearchQuery } from '@/contracts';
 import { db, withUser, type Transaction } from '@/db/client';
-import { applicationEvents, applications, checklistItems, notifications, opportunities, profiles, savedOpportunities, user, type Opportunity, type Profile } from '@/db/schema';
+import { applicationEvents, applications, checklistItems, notifications, opportunities, profiles, savedOpportunities, savedSearches, user, type Opportunity, type Profile } from '@/db/schema';
 import { toCsv } from '@/lib/csv';
 import { dateIn, formatInstant } from '@/lib/dates';
 import { planReminders } from '@/lib/reminders';
-import { APPLICATION_STATUSES, CATEGORY_DEFAULTS, DEFAULT_COUNTRY, DEFAULT_REMINDER_HOURS, DEFAULT_TIMEZONE, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus, type CategorySlug } from '@/lib/taxonomy';
+import { APPLICATION_STATUSES, CATEGORY_DEFAULTS, DEFAULT_COUNTRY, DEFAULT_REMINDER_HOURS, DEFAULT_TIMEZONE, rollingLabel, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus, type CategorySlug } from '@/lib/taxonomy';
+import { activeFilters, searchHref } from '@/lib/filters';
 import { ApiError } from './http';
-import { present } from './listings';
+import { countListings, present } from './listings';
+import { replanReminders } from './maintenance';
 
 /* Every function here reads and writes as the signed-in student (see withUser). */
 
@@ -30,6 +32,7 @@ export async function saveProfile(userId: string, input: ProfileRequest) {
   await withUser(userId, async (tx) => {
     await tx.insert(profiles).values({ userId, ...fields }).onConflictDoUpdate({ target: profiles.userId, set: { ...fields, updatedAt: new Date() } });
     if (!fields.remindersEnabled) await tx.update(notifications).set({ status: 'cancelled' }).where(eq(notifications.status, 'scheduled'));
+    else await replanReminders(tx, { waitingOnly: true });
   });
   await db().update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, userId));
 }
@@ -69,6 +72,49 @@ export async function relationTo(userId: string, ids: string[]) {
   });
 }
 
+/* ---------- Saved searches ---------- */
+
+const MAX_SEARCHES = 20;
+
+/** Reads an address query into filters. Repeated names become lists, as they do in a page's address. */
+function filtersOf(query: string): SearchQuery {
+  const raw: Record<string, string | string[]> = {};
+  for (const key of new Set(new URLSearchParams(query).keys())) { const all = new URLSearchParams(query).getAll(key); raw[key] = all.length > 1 ? all : all[0]!; }
+  return searchQuery.parse(raw);
+}
+/** One spelling for each search, whatever order its filters came in. Sorting and the page number are left out. */
+export const canonicalQuery = (f: SearchQuery) => searchHref('/', f, { sort: null }).slice(2);
+
+export async function saveSearch(userId: string, query: string) {
+  const f = filtersOf(query);
+  if (!activeFilters(f).length) throw new ApiError(400, 'Search for something or choose a filter first.');
+  return withUser(userId, async (tx) => {
+    const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(savedSearches);
+    if (n >= MAX_SEARCHES) throw new ApiError(400, `You can keep ${MAX_SEARCHES} searches. Remove one first.`);
+    await tx.insert(savedSearches).values({ userId, query: canonicalQuery(f) }).onConflictDoNothing();
+  });
+}
+
+/** Each saved search with the number of matching listings found since the student last looked at it. */
+export async function listSearches(userId: string) {
+  const rows = await withUser(userId, (tx) => tx.select().from(savedSearches).orderBy(desc(savedSearches.createdAt)));
+  if (!rows.length) return [];
+  const { profile, complete } = await getProfile(userId);
+  return Promise.all(rows.map(async (r) => {
+    const f = filtersOf(r.query);
+    return { id: r.id, query: r.query, seenAt: r.seenAt, name: activeFilters(f).map((x) => x.label).join(', '), href: `/opportunities?${r.query}`, fresh: await countListings(f, complete ? profile : null, r.seenAt) };
+  }));
+}
+
+export async function markSearchSeen(userId: string, id: string, at = new Date()) {
+  const changed = await withUser(userId, (tx) => tx.update(savedSearches).set({ seenAt: at }).where(eq(savedSearches.id, id)).returning({ id: savedSearches.id }));
+  if (!changed.length) throw new ApiError(404, 'That saved search was not found.');
+}
+export async function deleteSearch(userId: string, id: string) {
+  const gone = await withUser(userId, (tx) => tx.delete(savedSearches).where(eq(savedSearches.id, id)).returning({ id: savedSearches.id }));
+  if (!gone.length) throw new ApiError(404, 'That saved search was not found.');
+}
+
 /* ---------- Applications ---------- */
 
 export async function trackApplication(userId: string, opportunityId: string, status: ApplicationStatus) {
@@ -98,11 +144,17 @@ export async function updateApplication(userId: string, id: string, patch: z.inf
       if (TERMINAL_APPLICATION_STATUSES.includes(patch.status)) await tx.update(notifications).set({ status: 'cancelled' }).where(and(eq(notifications.opportunityId, current.opportunityId), eq(notifications.status, 'scheduled')));
     }
     await tx.update(applications).set(changes).where(eq(applications.id, id));
+    // Leaving a final stage, for example after a wrong click, brings back the reminders it stopped.
+    if (patch.status && TERMINAL_APPLICATION_STATUSES.includes(current.status as ApplicationStatus)) await replanReminders(tx, { opportunityId: current.opportunityId, waitingOnly: true });
   });
 }
 
 export async function deleteApplication(userId: string, id: string) {
-  const gone = await withUser(userId, (tx) => tx.delete(applications).where(eq(applications.id, id)).returning({ id: applications.id }));
+  const gone = await withUser(userId, async (tx) => {
+    const rows = await tx.delete(applications).where(eq(applications.id, id)).returning({ opportunityId: applications.opportunityId });
+    if (rows[0]) await replanReminders(tx, { opportunityId: rows[0].opportunityId, waitingOnly: true });
+    return rows;
+  });
   if (!gone.length) throw new ApiError(404, 'That application was not found.');
 }
 
@@ -197,14 +249,14 @@ export async function applicationsCsv(userId: string, timezone: string): Promise
   return toCsv([
     ['Title', 'Organization', 'Type', 'Stage', 'Deadline', 'Applied on', 'Next step', 'Do it by', 'Notes', 'Official page'],
     ...rows.map(({ application: a, listing: l }) => [l.title, l.organization, CATEGORY_DEFAULTS[l.category as CategorySlug].name, APPLICATION_STATUSES[a.status as ApplicationStatus],
-      l.deadlineAt ? formatInstant(l.deadlineAt, timezone) : (l.deadlineOn ?? (l.deadlineKind === 'rolling' ? 'Open all year' : 'Not confirmed')), a.appliedOn ?? '', a.nextAction ?? '', a.nextActionOn ?? '', a.notes ?? '', l.officialUrl]),
+      l.deadlineAt ? formatInstant(l.deadlineAt, timezone) : (l.deadlineOn ?? (l.deadlineKind === 'rolling' ? rollingLabel(l.category) : 'Not confirmed')), a.appliedOn ?? '', a.nextAction ?? '', a.nextActionOn ?? '', a.notes ?? '', l.officialUrl]),
   ]);
 }
 
 export async function exportAccount(userId: string) {
   const [account] = await db().select({ name: user.name, email: user.email, createdAt: user.createdAt }).from(user).where(eq(user.id, userId));
   return withUser(userId, async (tx) => ({
-    exportedAt: new Date().toISOString(), account, profile: (await tx.select().from(profiles))[0] ?? null, saved: await tx.select().from(savedOpportunities), applications: await tx.select().from(applications),
+    exportedAt: new Date().toISOString(), account, profile: (await tx.select().from(profiles))[0] ?? null, saved: await tx.select().from(savedOpportunities), searches: await tx.select().from(savedSearches), applications: await tx.select().from(applications),
     applicationHistory: await tx.select().from(applicationEvents), checklists: await tx.select().from(checklistItems), reminders: await tx.select().from(notifications),
   }));
 }

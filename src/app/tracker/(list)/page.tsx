@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { StatusSelect } from '@/components/actions';
 import { EmptyState, PageHeader } from '@/components/ui';
 import { addDays, dateIn, daysUntil, formatDate } from '@/lib/dates';
-import { APPLICATION_STATUSES, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/taxonomy';
+import { APPLICATION_STATUSES, rollingLabel, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/taxonomy';
 import { requireViewer } from '@/server/session';
 import { listApplications } from '@/server/student';
 import { viewContext } from '@/server/view';
@@ -50,9 +50,9 @@ export default async function Tracker() {
                       <h3><Link className="link" href={`/tracker/${a.id}`}>{l.title}</Link></h3>
                       <p className="text-muted">{l.organization}</p>
                       <p className="mt-1">{a.nextAction ? <>Next: {a.nextAction}{a.nextActionOn && ` by ${formatDate(a.nextActionOn)}`}</> : <span className="text-muted">No next step set</span>}</p>
-                      <p className={!over && days !== null && days >= 0 && days <= 3 && ['interested', 'preparing'].includes(s) ? 'text-alert' : 'text-muted'}>{a.appliedOn ? `Applied ${formatDate(a.appliedOn)}` : over ? 'Listing is no longer open' : l.deadlineOn && days !== null ? (days < 0 ? 'Deadline date has passed' : days === 0 ? 'Deadline is today' : `Deadline in ${days} day${days === 1 ? '' : 's'}`) : 'Deadline not confirmed'}</p>
+                      <p className={!over && days !== null && days >= 0 && days <= 3 && ['interested', 'preparing'].includes(s) ? 'text-alert' : 'text-muted'}>{a.appliedOn ? `Applied ${formatDate(a.appliedOn)}` : over ? 'Listing is no longer open' : l.deadlineOn && days !== null ? (days < 0 ? 'Deadline date has passed' : days === 0 ? 'Deadline is today' : `Deadline in ${days} day${days === 1 ? '' : 's'}`) : l.deadlineKind === 'rolling' ? rollingLabel(l.category) : 'Deadline not confirmed'}</p>
                     </div>
-                    <StatusSelect key={a.status} applicationId={a.id} status={s} label={`Stage for ${l.title}`} />
+                    <StatusSelect key={a.status} applicationId={a.id} status={s} label={`Stage for ${l.title}`} moves />
                   </li>
                 );
               })}</ul>

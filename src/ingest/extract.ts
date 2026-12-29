@@ -1,5 +1,5 @@
-import type { EducationLevel, Subcategory } from '@/lib/taxonomy';
-import { COUNTRIES } from '@/lib/taxonomy';
+import { isIsoDate } from '@/lib/dates';
+import { COUNTRIES, type EducationLevel, type Subcategory } from '@/lib/taxonomy';
 import { clip, sentences } from './text';
 
 /* ---------- Roles ---------- */
@@ -13,6 +13,8 @@ const SUBCATEGORY_RULES: [Subcategory, RegExp][] = [
   ['ai_ml', /\b(machine learning|deep learning|ai|ml|nlp|computer vision|llm|genai|artificial intelligence)\b/i],
   ['security', /\b(security|threat|penetration|offensive|soc analyst|infosec)\b/i],
   ['hardware', /\b(hardware|embedded|firmware|fpga|vlsi|asic|robotics|electrical|mechanical)\b/i],
+  // "Data Scientist, Research" is a data role; "Research Scientist" is not.
+  ['data', /\bdata (scientist|science|engineer(ing)?|analyst|analytics)\b/i],
   ['research', /\b(research|researcher|scientist)\b/i],
   // The role itself outranks the team it serves: recruiting for product teams is still recruiting.
   ['business', /\b(talent acquisition|recruit\w*|human resources|hr|marketing(?! data| analy\w+| scien\w+)|sales(?! engineer| data| analy\w+))\b/i],
@@ -22,7 +24,7 @@ const SUBCATEGORY_RULES: [Subcategory, RegExp][] = [
   ['software', /\b(software|developer|devops|platform|infrastructure|engineer(ing)?)\b/i],
   ['design', /\b(design|designer|ux|ui)\b/i],
   ['product', /\bproduct\b/i],
-  ['business', /\b(business|marketing|sales|finance|financial|strategy|operations|ops|hr|human resources|talent|recruit\w*|people|legal|account|partnerships?|content|communications?|consult\w*|analyst)\b/i],
+  ['business', /\b(business|marketing|sales|finance|financial|strategy|operations|ops|hr|human resources|talent|recruit\w*|people|legal|account|partnerships?|content|communications?|consult\w*|analyst|tax|audit|trad(er|ing)|economist|compliance|invest(ment|or)|corporate access|founder['’]?s office|sdr|bdr|coordinat\w+|procurement|customer (success|experience|support))\b/i],
 ];
 export function subcategoryOf(title: string): Subcategory {
   return SUBCATEGORY_RULES.find(([, re]) => re.test(title))?.[0] ?? 'other';
@@ -32,7 +34,7 @@ export function subcategoryOf(title: string): Subcategory {
 
 const SKILLS: [string, RegExp][] = [
   ['Python', /\bpython\b/i], ['Java', /\bjava\b(?!\s*script)/i], ['JavaScript', /\bjavascript\b|\bnode\.?js\b/i], ['TypeScript', /\btypescript\b/i],
-  ['React', /\bReact(\.?js)?\b(?!\s+(quickly|fast|to|swiftly|promptly|calmly|appropriately|in|with|when)\b)/], ['C++', /\bc\+\+/i], ['C#', /\bc#/i],
+  ['React', /\bReact(\.?js)?\b(?!\s+(quickly|fast|to|swiftly|promptly|calmly|appropriately|in|with|when)\b)/], ['C', /\bC(?=\s?\/\s?C\+\+)|(?<=[,/(]\s?)C(?=\s*[,)])/], ['C++', /\bc\+\+/i], ['C#', /\bc#/i],
   // "Go" is also a verb, so it counts only where it sits in a list of languages.
   ['Go', /\b[Gg]olang\b|(?<=[,/(]\s?)Go\b|(?<=\b(and|or) )Go\b(?=\s*([.,;)]|$))|\bGo\b(?=\s*([,/)]|programming\b|(and|or) [A-Z]))/], ['Rust', /\bRust\b/],
   ['Kotlin', /\bkotlin\b/i], ['Swift', /\bSwift\b(?!\s+(action|response|resolution|decision|and decisive)\b)/], ['SQL', /\bsql\b/i], ['PostgreSQL', /\bpostgres(ql)?\b/i], ['MongoDB', /\bmongodb\b/i],
@@ -65,13 +67,16 @@ const IN_PLACES: Record<string, [string, string]> = {
 const CITY_COUNTRY: Record<string, string> = {
   london: 'GB', lisbon: 'PT', porto: 'PT', madrid: 'ES', barcelona: 'ES', warsaw: 'PL', 'san francisco': 'US', 'new york': 'US', 'new york city': 'US', seattle: 'US', 'mountain view': 'US', 'palo alto': 'US', bellevue: 'US', denver: 'US', austin: 'US',
   chicago: 'US', boston: 'US', honolulu: 'US', 'washington, d.c.': 'US', toronto: 'CA', vancouver: 'CA', dublin: 'IE', singapore: 'SG', bucharest: 'RO', berlin: 'DE', munich: 'DE',
-  paris: 'FR', amsterdam: 'NL', aarhus: 'DK', belgrade: 'RS', tokyo: 'JP', seoul: 'KR', sydney: 'AU', stockholm: 'SE', zurich: 'CH', geneva: 'CH',
+  paris: 'FR', amsterdam: 'NL', aarhus: 'DK', belgrade: 'RS', tokyo: 'JP', seoul: 'KR', sydney: 'AU', stockholm: 'SE', zurich: 'CH', geneva: 'CH', edinburgh: 'GB', manchester: 'GB', atlanta: 'US', 'los angeles': 'US', 'san diego': 'US', milan: 'IT', rome: 'IT', prague: 'CZ', vienna: 'AT', budapest: 'HU', copenhagen: 'DK', helsinki: 'FI', oslo: 'NO', brussels: 'BE',
+  montreal: 'CA', melbourne: 'AU', 'tel aviv': 'IL', dubai: 'AE', jakarta: 'ID', bangkok: 'TH', 'kuala lumpur': 'MY', taipei: 'TW', shanghai: 'CN', beijing: 'CN',
 };
 const US_STATES = /\b(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|IA|ID|IL|KS|KY|LA|MA|MD|ME|MI|MN|MO|MS|MT|NC|ND|NE|NH|NJ|NM|NV|NY|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VA|VT|WA|WI|WV|WY|D\.?C\.?|California|Washington|New York|Texas|Colorado|Massachusetts|Virginia|Hawaii|Illinois|Georgia|Florida)\b/;
 const NAME_TO_CODE = new Map(Object.entries(COUNTRIES).map(([code, name]) => [name.toLowerCase(), code]));
 for (const [alias, code] of [['u.s.a.', 'US'], ['usa', 'US'], ['us', 'US'], ['u.k.', 'GB'], ['uk', 'GB'], ['turkey', 'TR'], ['uae', 'AE'], ['korea', 'KR'], ['czech republic', 'CZ']] as const) NAME_TO_CODE.set(alias, code);
 
 export const countryCode = (name: string | null | undefined) => (name ? (NAME_TO_CODE.get(name.trim().toLowerCase()) ?? null) : null);
+
+const CITY_STATES = new Set(['SG', 'HK']);
 
 export type Place = { locationText: string | null; city: string | null; region: string | null; countries: string[] };
 
@@ -88,7 +93,15 @@ export function parsePlace(raw: string | null | undefined): Place {
   let city: string | null = null;
   let region: string | null = null;
   for (const part of parts.split(/\s*[;|/]\s*|\s+or\s+/)) {
-    const bits = part.split(',').map((b) => b.replace(/\(.*?\)|\b(remote|hybrid|onsite|on-site|office|hq)\b|[-–]\s*$/gi, '').trim()).filter(Boolean);
+    const bits = part.split(',').map((b) => b.replace(/\(.*?\)|\b(remote|hybrid|onsite|on-site|in-office|office|hq)\b|[-–]\s*$/gi, '').replace(/^\s*in\s+/i, '').trim()).filter(Boolean);
+    // "London, Paris, Hong Kong" lists places. "Vancouver, United States" is one place in the country named last.
+    const own = bits.map((b) => countryCode(b) ?? (IN_PLACES[b.toLowerCase()] ? 'IN' : (CITY_COUNTRY[b.toLowerCase()] ?? null)));
+    const address = bits.length === 2 && !countryCode(bits[0]) && !!countryCode(bits[1]) && !CITY_STATES.has(own[1]!);
+    if (bits.length > 1 && !address && own.every(Boolean) && new Set(own).size > 1) {
+      for (const c of own) countries.add(c!);
+      city ??= IN_PLACES[bits[0]!.toLowerCase()]?.[0] ?? (CITY_COUNTRY[bits[0]!.toLowerCase()] ? bits[0]! : null);
+      continue;
+    }
     let code: string | null = null;
     for (const bit of [...bits].reverse()) code ??= countryCode(bit);
     for (const bit of bits) {
@@ -109,23 +122,27 @@ export function parsePlace(raw: string | null | undefined): Place {
       region ??= bits.length === 3 && !CITY_COUNTRY[bits[1]!.toLowerCase()] ? (bits[1] ?? null) : null;
     }
   }
+  // "Hong Kong Japan" has no separator at all, so country names are looked for inside the text.
+  if (!countries.size) for (const [name, c] of NAME_TO_CODE) if (name.length >= 4 && new RegExp(`(^|[^\\p{L}])${name.replace(/[.]/g, '\\.')}($|[^\\p{L}])`, 'iu').test(text)) countries.add(c);
   return { locationText: text, city, region, countries: [...countries] };
 }
 
 export function modeOf(text: string): 'remote' | 'hybrid' | 'onsite' | 'unspecified' {
-  if (/\bhybrid\b/i.test(text)) return 'hybrid';
-  if (/\bremote\b/i.test(text)) return 'remote';
+  // "Hybrid Cloud" and "Remote Sensing" are fields of work, not ways of working.
+  if (/\bhybrid\b(?!\s+(cloud|vehicle|electric|systems?))/i.test(text)) return 'hybrid';
+  if (/\bremote\b(?!\s+sens)/i.test(text)) return 'remote';
   if (/\bon-?\s?site\b|\bin[- ](person|office)\b/i.test(text)) return 'onsite';
   return 'unspecified';
 }
 
 /* ---------- Requirements ---------- */
 
-const ASKS_FOR_STUDY = /\b(pursu\w+|enrol\w+|graduat\w+|degree|student|undergraduate|final[- ]year|penultimate)\b/i;
+const CANDIDATES = /\b(undergraduate|bachelor['’]?s|master['’]?s|masters|MS|PhD)\s+candidates?\b/i;
+const ASKS_FOR_STUDY = /\b(pursu\w+|enrol\w+|graduat\w+|degree|student|undergraduate|final[- ]year|penultimate|(master['’]?s|masters|MS|PhD) candidates?)\b/i;
 const NOT_ABOUT_APPLICANT = /\b(our (customers|clients|mission|founders|team)|equal opportunity|regardless of|without regard|veteran|benefits include)\b/i;
 const STUDYING_NOW = /\b(pursu\w+|enrol\w+|currently|working towards?)\b/i;
 /** A year tied to graduating, as opposed to any other date in the same sentence. */
-const GRADUATION_YEAR = /\bgraduat\w*[^.;]{0,60}?\b20[2-3]\d\b|\b20[2-3]\d\s+(pass[- ]?outs?|graduates?|batch)\b/i;
+const GRADUATION_YEAR = /\bgraduat\w*[^.;]{0,60}?\b20[2-3]\d\b|\bdegree\b[^.;]{0,60}?\b(expected|from|between|completed|conferred)\b[^.;]{0,40}?\b20[2-3]\d\b|\bcompletion of (your|a|the|their) (degree|studies)\b[^.;]{0,40}?\b20[2-3]\d\b|\b20[2-3]\d\s+(pass[- ]?outs?|graduates?|batch)\b/i;
 /** A sentence that asks the applicant for a level of study, rather than one that merely mentions it. */
 const STATES_LEVEL = /\b(pursu\w+|enrol\w+|student|working towards?|final[- ]year|penultimate|currently|degree|will graduate|graduat(e|ing) (in|with|between|by|before|after|from))\b/i;
 const RULES_OUT = /\b(cannot|can not|must not|not be (currently )?enrolled|not required|not have)\b/i;
@@ -134,7 +151,7 @@ const SCHOOL_LEAVER = /\b(graduating (from )?high school|high school (students?|
 // Short forms such as BE, BS and MS count only in capitals with degree-like words around them: "be" is a verb.
 const LEVELS: [EducationLevel, RegExp[]][] = [
   ['bachelors', [/\b(bachelor(['’]?s)?|b\.?\s?tech|b\.?sc|bca|undergraduate)\b/i, /\bB\.[ES]\.|\bB[ES]\b(?=\s*([/,)]|or\b|in\b|degree\b))/]],
-  ['masters', [/\b(master['’]s|masters|master (of|degree)|m\.?\s?tech|m\.?sc|mba|mca|pgdm|graduate student|postgraduates?)\b/i, /\bM\.[SE]\.|\bMS\b(?=\s*([/,)]|or\b|in\b|degree\b))/]],
+  ['masters', [/\b(master['’]s|masters|master (of|degree)|m\.?\s?tech|m\.?sc|mba|mca|pgdm|graduate student|postgraduates?)\b/i, /\bM\.[SE]\.|\bMS\b(?=\s*([/,)]|or\b|in\b|degree\b|candidates?\b))/]],
   ['phd', [/\b(ph\.?\s?d|doctora\w+)\b/i]],
 ];
 
@@ -150,7 +167,9 @@ export type Requirements = {
   unpaid: boolean;
 };
 
-const AMOUNT = /[$€£₹]\s?\d|\b(INR|USD|EUR|GBP|CHF|SGD|CAD)\s?\d/;
+const AMOUNT = /[$€£₹]\s?\d|\b(INR|USD|EUR|GBP|CHF|SGD|CAD)\s?\d|\b(salary|pay|compensation|stipend)\s*[:–-]\s*\d+\s?k\b/i;
+/** Help with costs is a benefit, not pay. */
+const COST_HELP = /\b(housing|commut\w+|travel|relocation|meal|food|wellness|internet|home office|learning|education|equipment)\s+(and\s+\w+\s+)?stipend\b/gi;
 const AMOUNT_ALONE = /^[^\p{L}\p{N}]*((INR|USD|EUR|GBP|CHF|SGD|CAD|[$€£₹])\s?)?\d[\d,.]*[kK]?(\s?(—|–|-|to)\s?[$€£₹]?\s?\d[\d,.]*[kK]?)?\s?(INR|USD|EUR|GBP|CHF|SGD|CAD)?(\s?(per|an?|\/)\s?(hour|week|month|year))?$/u;
 const PAY_WORDS = /\b(salary|pay|hourly|monthly|compensation|stipend)\b/i;
 const PAY_PROMISED = /\b(competitive|industry[- ]leading|attractive|generous)\s+(\w+\s+){0,2}?(salary|stipend|compensation|pay)\b|\bpaid\s+([\w-]+\s+){0,3}?(internship|co-?op|position|program(me)?|role|fellowship)\b/i;
@@ -158,7 +177,7 @@ const PAY_PROMISED = /\b(competitive|industry[- ]leading|attractive|generous)\s+
 /** The sentence that says the role pays: an amount first, then an amount printed on its own line, then a plain statement. */
 function paySentence(text: string | null, all: string[]): string | undefined {
   const short = all.filter((s) => s.length < 600);
-  const stated = short.find((s) => /\b(stipend|unpaid)\b/i.test(s)) ?? short.find((s) => PAY_WORDS.test(s) && AMOUNT.test(s));
+  const stated = short.find((s) => /\b(stipend|unpaid)\b/i.test(s.replace(COST_HELP, ''))) ?? short.find((s) => PAY_WORDS.test(s) && AMOUNT.test(s));
   if (stated) return stated;
   const lines = (text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
   const at = lines.findIndex((l) => AMOUNT.test(l) && AMOUNT_ALONE.test(l));
@@ -175,6 +194,7 @@ export function requirementsIn(title: string, text: string | null): Requirements
 
   let levels: EducationLevel[] = [];
   if (/\bhigh school\b/i.test(title)) levels = ['high_school'];
+  else if (/\b(ms|master['’]?s)\s*(\/|or|and|&)\s*ph\.?d\b/i.test(title)) levels = ['masters', 'phd'];
   else if (/\bph\.?d\b/i.test(title)) levels = ['phd'];
   else if (/\bmaster'?’?s\b/i.test(title)) levels = ['masters'];
   else {
@@ -183,7 +203,7 @@ export function requirementsIn(title: string, text: string | null): Requirements
     const named = (s: string) => LEVELS.filter(([, patterns]) => patterns.some((re) => re.test(s))).map(([level]) => level);
     // What someone is studying now outranks a degree they are only expected to hold already.
     const current = asks.filter((s) => STUDYING_NOW.test(s) && named(s).length);
-    for (const s of current.length ? current : asks.filter((t) => STATES_LEVEL.test(t))) for (const level of named(s)) found.add(level);
+    for (const s of current.length ? current : asks.filter((t) => STATES_LEVEL.test(t) || CANDIDATES.test(t))) for (const level of named(s)) found.add(level);
     levels = LEVELS.map(([l]) => l).filter((l) => found.has(l));
     if (!levels.length && asks.some((s) => SCHOOL_LEAVER.test(s))) levels = ['high_school'];
     // "(MBA)" in a title is the fallback: the text may also welcome PhD students.
@@ -206,8 +226,11 @@ export function requirementsIn(title: string, text: string | null): Requirements
   const work = all.find((s) => /\b(work authori[sz]ation|authori[sz]ed to work|right to work|legally (authori[sz]ed|eligible)|visa sponsorship|sponsor (a )?visas?|work (permit|visa)|(U\.?S\.?|EU|UK|Indian) citizen(s|ship)?|security clearance)\b/i.test(s));
   const experience = all.find((s) => (/\b(prior|previous|at least one)\b.{0,40}\b(internships?|experience)\b/i.test(s) || /\b\d\s*(\+|[-–]\s*\d)?\s*(years?|months?)\b.{0,20}\bexperience\b/i.test(s)) && s.length < 300);
   const pay = paySentence(text, all);
-  const length = all.filter((s) => !/\b(onboarding|training|notice|probation|orientation)\b/i.test(s))
-    .map((s) => (/\b(intern|duration|program|term)/i.test(s) ? /\b(\d{1,2}|two|three|four|six|twelve)([- ]?(to|–|-)[- ]?(\d{1,2}|six|twelve))?[- ](months?|weeks?)\b/i.exec(s)?.[0] : undefined)).find(Boolean);
+  const span = '(\\d{1,2}|two|three|four|six|twelve)([- ]?(to|–|-)[- ]?(\\d{1,2}|six|twelve))?[- ](months?|weeks?)\\b';
+  // "Duration: 6 months" is the clearest statement, even when the source glued it to the word before it.
+  const labelledLength = new RegExp(`duration\\s*[:–-]\\s*(${span})`, 'i').exec(text ?? '')?.[1];
+  const length = labelledLength ?? all.filter((s) => !/\b(onboarding|training|notice|probation|orientation|leave|hear back|application status)\b/i.test(s))
+    .map((s) => (/\b(intern|duration|program|term|available)/i.test(s) ? new RegExp(`\\b${span}`, 'i').exec(s)?.[0] : undefined)).find(Boolean);
 
   return {
     educationLevels: levels,
@@ -220,4 +243,41 @@ export function requirementsIn(title: string, text: string | null): Requirements
     compensationSentence: pay ? clip(pay, 300) : null,
     unpaid: pay ? /\bunpaid\b/i.test(pay) : false,
   };
+}
+
+/* ---------- Deadlines ---------- */
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const CLOSES = /\b(application (deadline|due date|closing date)|applications? (will )?(close|closes|are due|must be (submitted|received))|last date (to apply|for applications?)|apply (by|no later than)|deadline (to apply|for applications?)|closing date)\b/i;
+const ROLLING = /\b(rolling|ongoing) basis\b|\bno (set |fixed )?(application )?deadline\b/i;
+
+/** Full dates only. "15 January" has no year and "03/04/2027" reads differently in different countries. */
+function datesIn(s: string): string[] {
+  const out = new Set<string>();
+  const add = (y: string, m: number, d: string) => out.add(`${y}-${String(m).padStart(2, '0')}-${d.padStart(2, '0')}`);
+  const month = (name: string) => MONTHS.findIndex((m) => m.startsWith(name.toLowerCase().slice(0, 3))) + 1;
+  for (const m of s.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\.?,?\\s+(20\\d\\d)\\b`, 'gi'))) add(m[3]!, month(m[2]!), m[1]!);
+  for (const m of s.matchAll(new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d\\d)\\b`, 'gi'))) add(m[3]!, month(m[1]!), m[2]!);
+  for (const m of s.matchAll(/\b(20\d\d)-(\d\d)-(\d\d)\b/g)) add(m[1]!, Number(m[2]), m[3]!);
+  return [...out];
+}
+
+export type StatedDeadline = { kind: 'date_only'; date: string; note: string } | { kind: 'rolling'; date: null; note: string };
+
+/**
+ * A deadline the posting itself states, with the sentence it came from. One unmistakable date counts;
+ * anything vaguer stays "not confirmed".
+ */
+export function statedDeadline(text: string | null): StatedDeadline | null {
+  if (!text) return null;
+  const lines = text.split('\n').map((l) => l.replace(/^•\s*/, '').trim()).filter(Boolean);
+  // A heading such as "Application deadline" is read together with the line under it.
+  const blocks = lines.flatMap((l, i) => (/^application (deadline|closing date)\s*:?$/i.test(l) && lines[i + 1] ? [`${l.replace(/\s*:$/, '')}: ${sentences(lines[i + 1]!)[0] ?? lines[i + 1]}`] : sentences(l)));
+  const dated = blocks.filter((s) => s.length < 400 && CLOSES.test(s) && !/\boffer deadline\b/i.test(s));
+  const dates = [...new Set(dated.flatMap(datesIn))];
+  if (dates.length > 1) return null;
+  if (dates[0]) return isIsoDate(dates[0]) ? { kind: 'date_only', date: dates[0], note: clip(dated.find((s) => datesIn(s).length)!, 300) } : null;
+  const rolling = blocks.find((s) => s.length < 400 && ROLLING.test(s) && /\b(appl\w+|hir\w+|deadline|candidates?|interns?)\b/i.test(s));
+  return rolling ? { kind: 'rolling', date: null, note: clip(rolling, 300) } : null;
 }

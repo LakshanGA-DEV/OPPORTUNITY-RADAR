@@ -7,7 +7,7 @@ import { ApplicationForm, Checklist, DeleteApplication } from '@/components/appl
 import { External } from '@/components/ui';
 import { formatDate, formatInstant } from '@/lib/dates';
 import { describeHours, planReminders } from '@/lib/reminders';
-import { APPLICATION_STATUSES, DEFAULT_REMINDER_HOURS, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/taxonomy';
+import { APPLICATION_STATUSES, DEFAULT_REMINDER_HOURS, rollingLabel, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/taxonomy';
 import { requireViewer } from '@/server/session';
 import { getApplication, remindersFor } from '@/server/student';
 import { viewContext } from '@/server/view';
@@ -41,7 +41,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           <div className="panel grid gap-4">
             <h2 className="!text-lg">Stage</h2>
             <StatusSelect applicationId={a.id} status={status} label="Application stage" />
-            <p><span className="text-muted">Deadline</span><br />{l.deadlineAt ? formatInstant(l.deadlineAt, timezone) : l.deadlineOn ? `${formatDate(l.deadlineOn)} (no time published)` : l.deadlineKind === 'rolling' ? 'Open all year' : 'Deadline not confirmed'}</p>
+            <p><span className="text-muted">Deadline</span><br />{l.deadlineAt ? formatInstant(l.deadlineAt, timezone) : l.deadlineOn ? `${formatDate(l.deadlineOn)} (no time published)` : l.deadlineKind === 'rolling' ? rollingLabel(l.category) : 'Deadline not confirmed'}</p>
             {(l.availability === 'closed' || l.availability === 'expired') && <p className="text-alert">This listing is no longer open.</p>}
             <Link className="btn" href={`/opportunities/${l.slug}`}>View listing</Link>
             <External href={l.officialUrl}>Official page</External>

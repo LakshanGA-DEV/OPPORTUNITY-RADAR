@@ -4,14 +4,14 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import type { AdminListingRequest, adminCategoryRequest, submissionRequest } from '@/contracts';
 import { db, type Transaction } from '@/db/client';
-import { auditLog, categories, duplicateCandidates, opportunities, opportunitySources, reports, sources, submissions, syncRuns, user, type NewOpportunity, type Opportunity } from '@/db/schema';
+import { auditLog, categories, duplicateCandidates, oldSlugs, opportunities, opportunitySources, reports, sources, submissions, syncRuns, user, type NewOpportunity, type Opportunity } from '@/db/schema';
 import { mergeInto } from '@/ingest/merge';
-import { searchTextFor, slugify } from '@/ingest/pipeline';
+import { derivedFrom, searchTextFor, slugify } from '@/ingest/pipeline';
 import { computeExpiry, endOfDate, zonedToInstant } from '@/lib/dates';
 import type { CategorySlug } from '@/lib/taxonomy';
 import { canonicalizeUrl, safeHttpUrl } from '@/lib/url';
 import { ApiError } from './http';
-import { rescheduleReminders } from './maintenance';
+import { replanReminders } from './maintenance';
 import { notOver, present } from './listings';
 
 const { search: _search, ...listingColumns } = getTableColumns(opportunities);
@@ -89,15 +89,13 @@ export async function changeListing(actorId: string, id: string, request: AdminL
         const { deadline, ...plain } = request.fields;
         Object.assign(set, plain);
         for (const key of Object.keys(plain)) lock.add(key);
-        if (plain.officialUrl) set.canonicalUrl = canonicalizeUrl(plain.officialUrl);
         if (deadline) {
           const at = deadline.kind === 'exact' ? zonedToInstant(deadline.date, deadline.time, deadline.timezone) : null;
           Object.assign(set, { deadlineKind: deadline.kind, deadlineAt: at, deadlineOn: 'date' in deadline ? deadline.date : null, deadlineTimezone: deadline.kind === 'exact' ? deadline.timezone : null, deadlineNote: null });
           for (const key of ['deadlineKind', 'deadlineAt', 'deadlineOn', 'deadlineTimezone', 'deadlineNote', 'expiresAt']) lock.add(key);
         }
         const merged = { ...current, ...set } as Opportunity;
-        set.expiresAt = computeExpiry(merged);
-        set.searchText = searchTextFor(merged as Parameters<typeof searchTextFor>[0]);
+        Object.assign(set, derivedFrom(merged));
         for (const key of [...Object.keys(plain), ...(deadline ? ['deadlineOn', 'deadlineKind'] : [])]) details[key] = { from: (current as Record<string, unknown>)[key] ?? null, to: (merged as Record<string, unknown>)[key] ?? null };
         break;
       }
@@ -105,7 +103,7 @@ export async function changeListing(actorId: string, id: string, request: AdminL
     if ('note' in request && request.note) details.note = request.note;
     if (request.action === 'verify' || request.action === 'needs_verification') lock.add('verificationStatus').add('verificationMethod').add('verificationNote').add('lastVerifiedAt');
     await tx.update(opportunities).set({ ...set, lockedFields: [...lock] }).where(eq(opportunities.id, id));
-    if (request.action === 'edit' || request.action === 'reopen') await rescheduleReminders(tx, id, now);
+    if (request.action !== 'close' && request.action !== 'reject') await replanReminders(tx, { opportunityId: id }, now);
     await audit(tx, actorId, `listing.${request.action}`, 'listing', id, details);
   });
 }
@@ -140,14 +138,16 @@ export async function resolveDuplicate(actorId: string, id: string, decision: { 
     if (both.rows[0]!.n > 0) throw new ApiError(409, 'Some students track both listings separately. Merging would delete their notes, so keep them apart.');
 
     const patch = mergeInto(keep, drop, 'manual merge', new Date());
-    await tx.update(opportunities).set({ ...patch, expiresAt: keep.lockedFields.includes('expiresAt') ? keep.expiresAt : computeExpiry({ ...keep, ...patch } as Opportunity), updatedAt: new Date() }).where(eq(opportunities.id, keep.id));
+    await tx.update(opportunities).set({ ...patch, ...derivedFrom({ ...keep, ...patch } as Opportunity), updatedAt: new Date() }).where(eq(opportunities.id, keep.id));
     await tx.update(opportunitySources).set({ opportunityId: keep.id }).where(eq(opportunitySources.opportunityId, drop.id));
     await tx.execute(sql`update applications set opportunity_id = ${keep.id} where opportunity_id = ${drop.id}`);
     await tx.execute(sql`insert into saved_opportunities (user_id, opportunity_id, saved_at) select user_id, ${keep.id}, saved_at from saved_opportunities where opportunity_id = ${drop.id} on conflict do nothing`);
     await tx.execute(sql`update notifications n set opportunity_id = ${keep.id} where opportunity_id = ${drop.id} and not exists (select 1 from notifications k where k.user_id = n.user_id and k.opportunity_id = ${keep.id} and k.kind = n.kind and k.hours_before = n.hours_before and k.channel = n.channel)`);
     await tx.update(reports).set({ opportunityId: keep.id }).where(eq(reports.opportunityId, drop.id));
+    await tx.update(oldSlugs).set({ opportunityId: keep.id }).where(eq(oldSlugs.opportunityId, drop.id));
+    await tx.insert(oldSlugs).values({ slug: drop.slug, opportunityId: keep.id }).onConflictDoNothing();
     await tx.delete(opportunities).where(eq(opportunities.id, drop.id));
-    await rescheduleReminders(tx, keep.id);
+    await replanReminders(tx, { opportunityId: keep.id });
     await audit(tx, actorId, 'duplicate.merge', 'listing', keep.id, { removed: { id: drop.id, title: drop.title, officialUrl: drop.officialUrl } });
   });
 }

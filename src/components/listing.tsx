@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { daysUntil, daysUntilStart, formatDate } from '@/lib/dates';
 import type { Recommendation } from '@/lib/recommend';
 import { VERDICT_LABEL } from '@/lib/eligibility';
-import { CATEGORY_DEFAULTS, PARTICIPATION_MODES, type CategorySlug, type ParticipationMode } from '@/lib/taxonomy';
+import { CATEGORY_DEFAULTS, PARTICIPATION_MODES, rollingLabel, type CategorySlug, type ParticipationMode } from '@/lib/taxonomy';
 import type { Listing } from '@/server/listings';
 import { SaveButton } from './actions';
 import { AvailabilityTag, TrustTag } from './ui';
@@ -21,7 +21,7 @@ export function Range({ l, now, timezone }: { l: Listing; now: Date; timezone: s
     if (days === 0) return <div className="range range-near"><strong>Today</strong><span>last day</span></div>;
     return <div className={`range ${days <= 3 ? 'range-near' : days <= 14 ? 'range-soon' : ''}`}><strong>{days}</strong><span>{days === 1 ? 'day left' : 'days left'}</span></div>;
   }
-  if (l.deadlineKind === 'rolling') return <div className="range"><span>Open all year</span></div>;
+  if (l.deadlineKind === 'rolling') return <div className="range"><span>{rollingLabel(l.category)}</span></div>;
   const starts = daysUntilStart(l, now, timezone);
   if (starts !== null && starts >= 0 && starts <= 30) return <div className="range"><strong>{starts === 0 ? 'Today' : starts}</strong><span>{starts === 0 ? 'starts' : starts === 1 ? 'day until it starts' : 'days until it starts'}</span></div>;
   if (l.eventStart) return <div className="range"><span>{l.category === 'internship' || l.category === 'builder' ? 'Starts' : 'On'} {formatDate(l.eventStart, 'short')}</span></div>;

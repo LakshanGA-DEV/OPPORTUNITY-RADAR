@@ -16,6 +16,7 @@ const webLink = trimmed(2000).refine((v) => safeHttpUrl(v) !== null, 'Enter a fu
 export const applicationStatus = z.enum(keys(APPLICATION_STATUSES));
 
 export const saveRequest = z.object({ opportunityId: z.uuid(), saved: z.boolean() }).strict();
+export const searchRequest = z.object({ query: trimmed(1000).min(1) }).strict();
 export const trackRequest = z.object({ opportunityId: z.uuid(), status: applicationStatus.default('interested') }).strict();
 export const applicationPatch = z.object({
   status: applicationStatus.optional(), appliedOn: isoDate.nullable().optional(), notes: optionalText(5000).optional(), nextAction: optionalText(300).optional(), nextActionOn: isoDate.nullable().optional(),

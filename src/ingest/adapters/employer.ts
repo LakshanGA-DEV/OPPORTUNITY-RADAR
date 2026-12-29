@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { dateIn } from '@/lib/dates';
+import { dateIn, endOfDate } from '@/lib/dates';
 import { safeHttpUrl } from '@/lib/url';
-import { isInternship, modeOf, parsePlace, requirementsIn, skillsIn, subcategoryOf } from '../extract';
+import { isInternship, modeOf, parsePlace, requirementsIn, skillsIn, statedDeadline, subcategoryOf } from '../extract';
 import { htmlToText } from '../text';
 import type { AdapterResult, NormalizedOpportunity, SourceAdapter } from '../types';
 import { blank, boardConfig, expectShape, parseJson } from './base';
@@ -15,8 +15,13 @@ type Posting = {
 
 /** Shared mapping for employer job boards. Being listed in the feed is the evidence that a role is open. */
 function fromPosting(p: Posting): NormalizedOpportunity {
-  // Prefer HTML, which keeps headings and bullets. Fall back to the plain version when it carries no markup.
-  const description = p.html && /<[a-z]/i.test(p.html) ? htmlToText(p.html) : (htmlToText(p.plain) ?? htmlToText(p.html));
+  // Prefer HTML, which keeps headings and bullets, but only while it still has its blocks: some feeds
+  // publish HTML with every line run together beside a clean plain version.
+  const structured = /<(p|br|li|div|h[1-6])\b/i.test(p.html ?? '') || !p.plain;
+  const description = p.html && structured ? htmlToText(p.html) : (htmlToText(p.plain) ?? htmlToText(p.html));
+  const stated = p.deadlineAt ? null : statedDeadline(description);
+  // A date that has gone by while the role is still published is out of date, not a reason to call it expired.
+  const outdated = stated?.kind === 'date_only' && endOfDate(stated.date, null) <= p.retrievedAt;
   const req = requirementsIn(p.title, description);
   let place = parsePlace(p.location);
   // Some employers write only "In-Office" or "Hybrid" as the location and put the city after the title.
@@ -36,9 +41,13 @@ function fromPosting(p: Posting): NormalizedOpportunity {
     duration: req.duration,
     compensationType: req.unpaid ? 'unpaid' : req.compensationSentence ? 'paid' : 'not_disclosed', compensationDetails: req.compensationSentence,
     ...(p.deadlineAt ? { deadlineKind: 'exact' as const, deadlineAt: p.deadlineAt, deadlineOn: dateIn(p.deadlineAt, 'UTC') } : {}),
+    ...(stated && !outdated ? { deadlineKind: stated.kind, deadlineOn: stated.date, deadlineNote: `The posting says: “${stated.note}”` } : {}),
+    ...(outdated ? { deadlineNote: `The posting still says “${stated.note}”, but the employer keeps it open.` } : {}),
     openEvidence: 'open', verificationStatus: 'verified', verificationMethod: FEED_METHOD, verifiedAt: p.retrievedAt,
   };
 }
+
+const wanted = (item: NormalizedOpportunity, skip?: string) => !skip || !item.description?.toLowerCase().includes(skip.toLowerCase());
 
 function validDate(value: string | number | null | undefined): Date | null {
   if (value === null || value === undefined) return null;
@@ -67,10 +76,11 @@ export const greenhouse: SourceAdapter = {
       if (!link) { result.rejected.push({ externalId: String(j.id), reason: 'No usable job link' }); continue; }
       // `content` is HTML whose markup is itself entity-encoded.
       const html = j.content ? j.content.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : null;
-      result.items.push(fromPosting({
+      const item = fromPosting({
         externalId: String(j.id), title: j.title, organization: cfg.organization, url: link, applyUrl: link, html, plain: null,
         location: j.location?.name ?? null, mode: null, updatedAt: validDate(j.updated_at), deadlineAt: validDate(j.application_deadline), retrievedAt: doc.retrievedAt,
-      }));
+      });
+      if (wanted(item, cfg.skipPhrase)) result.items.push(item);
     }
     return result;
   },
@@ -111,7 +121,7 @@ export const lever: SourceAdapter = {
           compensationCurrency: j.salaryRange.currency, compensationInterval: j.salaryRange.interval?.replace(/-/g, ' ') ?? null,
         });
       }
-      result.items.push(item);
+      if (wanted(item, cfg.skipPhrase)) result.items.push(item);
     }
     return result;
   },
@@ -152,7 +162,7 @@ export const ashby: SourceAdapter = {
         if (extra && !item.countries.includes(extra)) item.countries.push(extra);
       }
       if (j.compensation?.compensationTierSummary) Object.assign(item, { compensationType: 'paid', compensationDetails: j.compensation.compensationTierSummary });
-      result.items.push(item);
+      if (wanted(item, cfg.skipPhrase)) result.items.push(item);
     }
     return result;
   },
