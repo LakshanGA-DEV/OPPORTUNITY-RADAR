@@ -90,6 +90,8 @@ export type SourceDefinition = {
   staleAfterHours: number;
   /** Has no adapter and is never synchronized. */
   manual?: boolean;
+  /** Why this source is no longer read. It stays listed, turned off, so the history is not lost. */
+  retired?: string;
 };
 
 export type FetchedDocument = { url: string; body: string; retrievedAt: Date };

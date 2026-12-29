@@ -2,7 +2,9 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { searchQuery } from '@/contracts';
 import { closeDb, db, withUser } from '@/db/client';
-import { notifications, opportunities, submissions } from '@/db/schema';
+import { notifications, opportunities, sources, submissions } from '@/db/schema';
+import { registerCatalogue } from '@/ingest/pipeline';
+import { FIXTURE_SOURCES } from '../fixtures/feeds';
 import { addDays, zonedToInstant } from '@/lib/dates';
 import { changeListing, createSubmission, reviewSubmission } from '@/server/admin';
 import { searchListings } from '@/server/listings';
@@ -107,5 +109,15 @@ describe('checklists', () => {
     await setChecklistItem('asha', (await getApplication('asha', id))!.checklist[0]!.id, null);
     await addChecklistItem('asha', id, 'Abstract');
     expect((await getApplication('asha', id))!.checklist.map((c) => c.label)).toEqual(['Resume', 'Transcript', 'Abstract']);
+  });
+});
+
+describe('a source whose feed has gone', () => {
+  it('is turned off, keeps its place in the list and says why', async () => {
+    const gone = { ...FIXTURE_SOURCES.find((s) => s.id === 'fx-greenhouse')!, retired: 'The board stopped answering.' };
+    await registerCatalogue([gone]);
+    const [row] = await db().select().from(sources).where(eq(sources.id, 'fx-greenhouse'));
+    expect(row).toMatchObject({ enabled: false });
+    expect(row!.permissionNote).toContain('The board stopped answering.');
   });
 });

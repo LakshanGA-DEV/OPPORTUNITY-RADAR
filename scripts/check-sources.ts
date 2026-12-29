@@ -11,7 +11,8 @@ import { LiveTransport } from '@/ingest/transport';
 const rows: Record<string, unknown>[] = [];
 const samples: string[] = [];
 let failed = 0;
-for (const source of SOURCES.filter((s) => !s.manual)) {
+for (const s of SOURCES.filter((x) => x.retired)) console.log(`Skipped ${s.id}: ${s.retired}`);
+for (const source of SOURCES.filter((s) => !s.manual && !s.retired)) {
   const transport = new LiveTransport();
   try {
     const result = await ADAPTERS[source.adapter]!.run(source, transport, new Date());

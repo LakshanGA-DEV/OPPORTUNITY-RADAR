@@ -29,7 +29,9 @@ for (const theme of ['dark', 'light']) {
       await page.getByRole('button', { name: 'Track application' }).click();
       await expect(page).toHaveURL(/\/tracker\/.{36}/);
       const [{ id }] = await query<{ id: string }>(`select id from opportunities where title = 'Fixture Hack 2027'`) as [{ id: string }];
-      for (const p of [new URL(page.url()).pathname, `/admin/listings/${id}`, ...PRIVATE]) await check(page, p);
+      // A due next step puts the "needs your attention" panel on the tracker.
+      await query(`update applications set next_action = 'Draft the idea', next_action_on = current_date`);
+      for (const p of [new URL(page.url()).pathname, `/admin/listings/${id}`, ...PRIVATE, '/opportunities?region=india&mode=remote&eligible=1']) await check(page, p);
     });
   });
 }

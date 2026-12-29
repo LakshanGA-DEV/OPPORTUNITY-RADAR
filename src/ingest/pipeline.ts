@@ -28,9 +28,9 @@ export async function registerCatalogue(definitions: SourceDefinition[] = SOURCE
   for (const d of definitions) {
     const values = {
       name: d.name, domain: new URL(d.homepage).hostname, homepage: d.homepage, sourceType: d.sourceType, isOfficial: d.isOfficial, retrievalMethod: d.retrievalMethod, adapter: d.adapter,
-      config: d.config, permissionNote: d.permissionNote, documentationUrl: d.documentationUrl, syncIntervalMinutes: d.syncIntervalMinutes, staleAfterHours: d.staleAfterHours,
+      config: d.config, permissionNote: d.retired ? `${d.permissionNote} ${d.retired}` : d.permissionNote, documentationUrl: d.documentationUrl, syncIntervalMinutes: d.syncIntervalMinutes, staleAfterHours: d.staleAfterHours,
     };
-    await db().insert(sources).values({ id: d.id, enabled: !d.manual, ...values }).onConflictDoUpdate({ target: sources.id, set: values });
+    await db().insert(sources).values({ id: d.id, enabled: !d.manual && !d.retired, ...values }).onConflictDoUpdate({ target: sources.id, set: d.retired ? { ...values, enabled: false } : values });
   }
 }
 

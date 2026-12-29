@@ -35,6 +35,21 @@ describe('hiding what a profile rules out', () => {
   it('is ignored without a profile', async () => expect((await searchListings(searchQuery.parse({ eligible: '1' }), null)).total).toBe((await searchListings(searchQuery.parse({}), null)).total));
 });
 
+describe('best match for a search', () => {
+  it('puts roles the student cannot apply for after the ones they can', async () => {
+    const w = world(NOW);
+    w.write((f) => { f.greenhouse.jobs.push({ id: 201, title: 'Machine Learning Intern (PhD), Machine Learning', absolute_url: 'https://job-boards.greenhouse.io/fixturelabs/jobs/201', updated_at: null, application_deadline: new Date(NOW.getTime() + 86_400_000).toISOString(), location: { name: 'Pune' }, content: 'Currently pursuing a PhD in machine learning.' }); });
+    await w.sync('fx-greenhouse', new Date(NOW.getTime() + 1000));
+    const profile = (await getProfile('asha')).profile;
+    const run = async (p: typeof profile | null) => (await searchListings(searchQuery.parse({ q: 'machine learning' }), p)).items.map((l) => l.title);
+    const phd = 'Machine Learning Intern (PhD), Machine Learning';
+    expect(await run(null)).toEqual([phd, 'Machine Learning Intern']);
+    expect(await run(profile)).toEqual(['Machine Learning Intern', phd]);
+    // Asking for one by its full name still finds it first.
+    expect((await searchListings(searchQuery.parse({ q: phd }), profile)).items[0]!.title).toBe(phd);
+  });
+});
+
 describe('similar listings', () => {
   it('offers current listings of the same type, never the one being read', async () => {
     const all = (await searchListings(searchQuery.parse({ category: 'internship' }), null)).items;

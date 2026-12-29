@@ -60,10 +60,16 @@ export async function searchListings(f: SearchQuery, profile: Profile | null): P
   const order = sort === 'newest' ? [desc(o.firstDiscoveredAt)] : sort === 'relevance' && f.q ? [sql`(lower(${o.title}) = lower(${f.q})) desc`, sql`(${o.title} ilike ${likeText(f.q)} or ${o.organization} ilike ${likeText(f.q)}) desc`, sql`ts_rank(${o.search}, ${tsQuery(f.q)}) desc`, sql`${deadlineOrder} asc nulls last`] : [sql`${deadlineOrder} asc nulls last`, desc(o.firstDiscoveredAt)];
   // Without search words, "best match" means the profile score, which is also computed here.
   const byScore = sort === 'relevance' && !f.q && !!profile;
-  if (profile && (byScore || onlyEligible)) {
+  // With search words the text decides the order, except that roles ruled out for this student come last.
+  const byFit = sort === 'relevance' && !!f.q && !!profile;
+  if (profile && (byScore || byFit || onlyEligible)) {
     const rows = await db().select(columns).from(o).where(where).orderBy(...order, asc(o.id)).limit(2000);
     let found = rows.map((r) => ({ ...present(r, now), recommendation: recommend(r, profile) }));
     if (onlyEligible) found = found.filter((l) => l.recommendation.eligibility.verdict !== 'not_eligible');
+    if (byFit) {
+      const last = (l: (typeof found)[number]) => Number(l.recommendation.eligibility.verdict === 'not_eligible' && l.title.toLowerCase() !== f.q.toLowerCase());
+      found.sort((a, b) => last(a) - last(b));
+    }
     if (byScore) found.sort((a, b) => b.recommendation.score - a.recommendation.score || (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity) || a.id.localeCompare(b.id));
     const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
     const page = Math.min(f.page, pages);

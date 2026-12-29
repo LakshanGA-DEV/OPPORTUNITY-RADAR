@@ -35,7 +35,7 @@ export const SOURCES: SourceDefinition[] = [
     id: 'community', name: 'Student submissions', homepage: 'https://github.com/LakshanGA-DEV/OPPORTUNITY-RADAR', sourceType: 'community', isOfficial: false, retrievalMethod: 'Sent in through the form and checked by a moderator', adapter: 'manual', config: {},
     permissionNote: 'Nothing appears until a moderator approves it, and it stays labelled as community submitted until someone verifies it.', documentationUrl: null, syncIntervalMinutes: DAY, staleAfterHours: 14 * 24, manual: true,
   },
-  employer('greenhouse', 'enterpret', 'Enterpret', 'https://www.enterpret.com/careers'),
+  { ...employer('greenhouse', 'enterpret', 'Enterpret', 'https://www.enterpret.com/careers'), retired: 'Turned off since 29 December 2026: the employer moved to a hiring system this app cannot read yet, and the old board no longer answers.' },
   employer('greenhouse', 'cloudsek', 'CloudSEK', 'https://www.cloudsek.com/careers'),
   employer('greenhouse', 'karya', 'Karya', 'https://job-boards.greenhouse.io/karya'),
   employer('greenhouse', 'razorpaysoftwareprivatelimited', 'Razorpay', 'https://razorpay.com/jobs/'),
