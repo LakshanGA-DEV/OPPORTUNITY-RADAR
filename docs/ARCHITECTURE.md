@@ -19,7 +19,7 @@ flowchart LR
 | Folder | What is in it |
 |---|---|
 | `src/ingest` | Source list, adapters, network transport, text extraction, duplicate detection, merging, the sync pipeline |
-| `src/lib` | Pure rules with no database: dates, eligibility, recommendations, reminders, calendar files, warnings |
+| `src/lib` | Pure rules with no database: dates, eligibility, recommendations, reminders, calendar and spreadsheet files, filter links, spellings, warnings |
 | `src/db` | Schema and the per-student database connection |
 | `src/server` | Sign-in, API guard, search, student and admin services |
 | `src/contracts` | Request types shared by the API, pages and tests |
@@ -36,6 +36,10 @@ flowchart LR
 **Duplicates.** Automatic merging needs the same canonical page or agreement on every identifying fact. Similar titles, different cities, different numbers ("Round 1143" and "Round 1144") or different dates block it. Uncertain pairs go to an administrator. Official sources outrank community datasets; date disagreements are shown, not hidden.
 
 **Eligibility and matching are separate.** The match score is a fixed list of points in `src/lib/recommend.ts`. Eligibility is checked rule by rule. A failed rule always beats a high score.
+
+**Reminders follow the deadline.** When a sync or an administrator moves a deadline, waiting reminders are rescheduled, and one already shown comes back if the deadline was extended past it.
+
+**Search order.** The words decide the order of a best-match search. For a student with a profile, listings whose published criteria rule them out go to the bottom, unless the search is their exact title.
 
 **Privacy is enforced twice.** Services filter by student, and every query on private tables also runs as a restricted PostgreSQL role with row-level security. A forgotten filter returns nothing instead of someone else's notes.
 
