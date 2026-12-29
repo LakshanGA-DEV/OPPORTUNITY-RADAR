@@ -34,7 +34,9 @@ export function compareListings(a: Comparable, b: Comparable): Match {
   const urls = (o: Comparable) => new Set([o.officialUrl, o.applicationUrl].filter((u): u is string => !!u).map(canonicalizeUrl));
   const orgA = organizationKey(a.organization);
   const orgB = organizationKey(b.organization);
-  const sameOrg = orgA === orgB || (orgA.length > 3 && orgB.length > 3 && (orgA.includes(orgB) || orgB.includes(orgA)));
+  // One name may contain the other only as whole words: "meta" is not "metabase".
+  const within = (x: string, y: string) => y.length > 3 && ` ${x} `.includes(` ${y} `);
+  const sameOrg = orgA === orgB || within(orgA, orgB) || within(orgB, orgA);
   const title = jaccard(new Set(words(a.title)), new Set(words(b.title)));
   const conflictingNumbers = numbers(a.title) !== numbers(b.title);
   const samePage = [...urls(a)].some((u) => urls(b).has(u));

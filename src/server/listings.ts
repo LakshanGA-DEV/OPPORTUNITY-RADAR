@@ -52,21 +52,26 @@ export type SearchResult = { items: (Listing & { recommendation: Recommendation 
 export async function searchListings(f: SearchQuery, profile: Profile | null): Promise<SearchResult> {
   const where = and(...conditions(f));
   const sort = f.sort ?? (f.q || profile ? 'relevance' : 'deadline');
+  // Eligibility is worked out here rather than in SQL, so this filter reads every match before paging.
+  const onlyEligible = f.eligible && !!profile;
   const now = new Date();
   const totalQuery = db().select({ n: count() }).from(o).where(where);
 
-  // Without search words, "best match" means the profile score, which is computed here rather than in SQL.
-  if (sort === 'relevance' && !f.q && profile) {
-    const rows = await db().select(columns).from(o).where(where).limit(2000);
-    const ranked = rows.map((r) => ({ ...present(r, now), recommendation: recommend(r, profile) })).sort((a, b) => b.recommendation.score - a.recommendation.score || (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity) || a.id.localeCompare(b.id));
-    const pages = Math.max(1, Math.ceil(ranked.length / PAGE_SIZE));
+  const order = sort === 'newest' ? [desc(o.firstDiscoveredAt)] : sort === 'relevance' && f.q ? [sql`(lower(${o.title}) = lower(${f.q})) desc`, sql`(${o.title} ilike ${likeText(f.q)} or ${o.organization} ilike ${likeText(f.q)}) desc`, sql`ts_rank(${o.search}, ${tsQuery(f.q)}) desc`, sql`${deadlineOrder} asc nulls last`] : [sql`${deadlineOrder} asc nulls last`, desc(o.firstDiscoveredAt)];
+  // Without search words, "best match" means the profile score, which is also computed here.
+  const byScore = sort === 'relevance' && !f.q && !!profile;
+  if (profile && (byScore || onlyEligible)) {
+    const rows = await db().select(columns).from(o).where(where).orderBy(...order, asc(o.id)).limit(2000);
+    let found = rows.map((r) => ({ ...present(r, now), recommendation: recommend(r, profile) }));
+    if (onlyEligible) found = found.filter((l) => l.recommendation.eligibility.verdict !== 'not_eligible');
+    if (byScore) found.sort((a, b) => b.recommendation.score - a.recommendation.score || (a.expiresAt?.getTime() ?? Infinity) - (b.expiresAt?.getTime() ?? Infinity) || a.id.localeCompare(b.id));
+    const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
     const page = Math.min(f.page, pages);
-    return { items: ranked.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: ranked.length, page, pages, sort };
+    return { items: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: found.length, page, pages, sort };
   }
   const [{ n: total } = { n: 0 }] = await totalQuery;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(f.page, pages);
-  const order = sort === 'newest' ? [desc(o.firstDiscoveredAt)] : sort === 'relevance' && f.q ? [sql`(lower(${o.title}) = lower(${f.q})) desc`, sql`(${o.title} ilike ${likeText(f.q)} or ${o.organization} ilike ${likeText(f.q)}) desc`, sql`ts_rank(${o.search}, ${tsQuery(f.q)}) desc`, sql`${deadlineOrder} asc nulls last`] : [sql`${deadlineOrder} asc nulls last`, desc(o.firstDiscoveredAt)];
   const rows = await db().select(columns).from(o).where(where).orderBy(...order, asc(o.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
   return { items: rows.map((r) => ({ ...present(r, now), recommendation: profile ? recommend(r, profile) : null })), total, page, pages, sort };
 }
@@ -79,6 +84,28 @@ export const getListing = cache(async (slug: string): Promise<Listing | null> =>
 export const getProvenance = (opportunityId: string) =>
   db().select({ name: sources.name, method: sources.retrievalMethod, type: sources.sourceType, isOfficial: sources.isOfficial, sourceUrl: opportunitySources.sourceUrl, firstSeenAt: opportunitySources.firstSeenAt, lastSeenAt: opportunitySources.lastSeenAt, missingSince: opportunitySources.missingSince, lastSyncAt: sources.lastSuccessfulSyncAt })
     .from(opportunitySources).innerJoin(sources, eq(sources.id, opportunitySources.sourceId)).where(eq(opportunitySources.opportunityId, opportunityId)).orderBy(desc(sources.isOfficial));
+
+/** Up to four current listings of the same type, closest first by field, shared skills and country. */
+export async function similarListings(l: Listing): Promise<Listing[]> {
+  const now = new Date();
+  const rows = await db().select(columns).from(o).where(and(isPublic, notOver, eq(o.category, l.category), ne(o.id, l.id))).orderBy(sql`${deadlineOrder} asc nulls last`, desc(o.firstDiscoveredAt), asc(o.id)).limit(500);
+  const mine = new Set(l.skills);
+  const closeness = (r: Opportunity) => (r.subcategory === l.subcategory ? 6 : 0) + r.skills.filter((s) => mine.has(s)).length + (r.countries.some((c) => l.countries.includes(c)) ? 3 : 0) + (r.organization === l.organization ? -2 : 0);
+  // One row per title and company, so the same role posted in five cities does not fill the list.
+  const seen = new Set([`${l.organization}|${l.title}`]);
+  return rows.map((r) => ({ r: r as Opportunity, score: closeness(r as Opportunity) })).sort((a, b) => b.score - a.score)
+    .filter(({ r }) => !seen.has(`${r.organization}|${r.title}`) && !!seen.add(`${r.organization}|${r.title}`)).slice(0, 4).map(({ r }) => present(r, now));
+}
+
+/** Every current listing with a deadline, start or opening date in or beside one month (YYYY-MM). */
+export async function datedListings(month: string): Promise<Listing[]> {
+  const now = new Date();
+  const first = `${month}-01`;
+  // A day either side, because an exact deadline can fall in another month in the reader's timezone.
+  const within = (column: typeof o.deadlineOn | typeof o.eventStart | typeof o.opensOn) => sql`${column} between (${first}::date - 1) and (${first}::date + interval '1 month')`;
+  const rows = await db().select(columns).from(o).where(and(isPublic, notOver, sql`(${within(o.deadlineOn)} or ${within(o.eventStart)} or ${within(o.opensOn)})`)).orderBy(sql`${deadlineOrder} asc nulls last`, asc(o.id)).limit(1000);
+  return rows.map((r) => present(r, now));
+}
 
 export const listCategories = cache(() => db().select().from(categories).orderBy(asc(categories.position)));
 

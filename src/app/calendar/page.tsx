@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/ui';
 import { addDays, dateIn, formatDate, formatInstant } from '@/lib/dates';
 import { describeHours } from '@/lib/reminders';
-import { homeData, type Listing } from '@/server/listings';
+import { datedListings, type Listing } from '@/server/listings';
 import { calendarListings, upcomingReminders } from '@/server/student';
 import { viewContext } from '@/server/view';
 
@@ -16,7 +16,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const today = dateIn(now, timezone);
   const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(params.month ?? '') ? params.month! : today.slice(0, 7);
   const mine = !!viewer && params.show !== 'all';
-  const [listings, reminders] = await Promise.all([mine ? calendarListings(viewer.id) : homeData(null).then((d) => d.plotted), mine ? upcomingReminders(viewer.id) : []]);
+  const [listings, reminders] = await Promise.all([mine ? calendarListings(viewer.id) : datedListings(month), mine ? upcomingReminders(viewer.id) : []]);
 
   const entriesOf = (l: Listing): Entry[] => {
     const base = { slug: l.slug, title: l.title };
@@ -40,7 +40,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Calendar" actions={mine && listings.length > 0 && <a className="btn" href="/api/calendar/mine" download>Export as .ics</a>}>{mine ? 'Dates for listings you saved or are tracking.' : 'The nearest confirmed deadlines across all listings.'}</PageHeader>
+      <PageHeader title="Calendar" actions={mine && listings.length > 0 && <a className="btn" href="/api/calendar/mine" download>Export as .ics</a>}>{mine ? 'Dates for listings you saved or are tracking.' : 'Confirmed dates across all current listings.'}</PageHeader>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <h2 aria-live="polite">{name}</h2>
         <div className="flex flex-wrap gap-2">

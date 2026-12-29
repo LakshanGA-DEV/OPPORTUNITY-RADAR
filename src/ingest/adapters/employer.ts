@@ -18,7 +18,13 @@ function fromPosting(p: Posting): NormalizedOpportunity {
   // Prefer HTML, which keeps headings and bullets. Fall back to the plain version when it carries no markup.
   const description = p.html && /<[a-z]/i.test(p.html) ? htmlToText(p.html) : (htmlToText(p.plain) ?? htmlToText(p.html));
   const req = requirementsIn(p.title, description);
-  const place = parsePlace(p.location);
+  let place = parsePlace(p.location);
+  // Some employers write only "In-Office" or "Hybrid" as the location and put the city after the title.
+  const suffix = /\s[-–]\s([^-–()]+,\s?[A-Z]{2})\s*$/.exec(p.title)?.[1];
+  if (!place.countries.length && suffix && /^\s*(in[- ]office|hybrid|remote|on-?site)?\s*$/i.test(p.location ?? '')) {
+    const named = parsePlace(suffix);
+    if (named.countries.length) place = named;
+  }
   return {
     ...blank(),
     externalId: p.externalId, sourceUrl: p.url, officialUrl: p.url, applicationUrl: p.applyUrl ?? p.url, sourceUpdatedAt: p.updatedAt,

@@ -8,6 +8,8 @@ import { computeExpiry, isIsoDate } from '@/lib/dates';
 import { log } from '@/lib/log';
 import { CATEGORY_DEFAULTS, CATEGORY_SLUGS, countryName, SUBCATEGORIES } from '@/lib/taxonomy';
 import { canonicalizeUrl, safeHttpUrl } from '@/lib/url';
+import { CITY_ALIASES, shortNamesFor } from '@/lib/aliases';
+import { rescheduleReminders } from '@/server/maintenance';
 import { ADAPTERS } from './adapters';
 import { compareListings } from './dedupe';
 import { mergeInto } from './merge';
@@ -51,7 +53,7 @@ const ALIASES: Record<string, string> = { ai_ml: 'AI ML AIML artificial intellig
 
 export function searchTextFor(o: Pick<NormalizedOpportunity, 'category' | 'subcategory' | 'skills' | 'themes' | 'city' | 'region' | 'countries' | 'locationText' | 'participationMode'>): string {
   const category = CATEGORY_DEFAULTS[o.category];
-  return [category.name, category.plural, SUBCATEGORIES[o.subcategory], ALIASES[o.subcategory], ...o.skills, ...o.themes, o.city, o.city === 'Bengaluru' ? 'Bangalore' : null, o.region, o.locationText, ...o.countries.map(countryName), o.participationMode === 'remote' ? 'remote' : null]
+  return [category.name, category.plural, o.category === 'internship' ? 'intern' : null, SUBCATEGORIES[o.subcategory], ALIASES[o.subcategory], ...o.skills, ...o.skills.flatMap(shortNamesFor), ...o.themes, o.city, o.city ? CITY_ALIASES[o.city] : null, o.region, o.locationText, ...o.countries.map(countryName), o.participationMode === 'remote' ? 'remote' : null]
     .filter(Boolean).join(' ');
 }
 
@@ -63,10 +65,13 @@ function toRow(o: NormalizedOpportunity, staleAfterHours: number): Omit<NewOppor
   };
 }
 
+/** Raised when the rules that derive stored fields change, so the next sync rewrites them. */
+const RULES_VERSION = 2;
+
 /** Fingerprint of the facts, ignoring when they were read. */
 export function contentHash(o: NormalizedOpportunity): string {
   const { verifiedAt: _v, sourceUpdatedAt: _u, ...facts } = o;
-  return createHash('sha256').update(JSON.stringify(facts)).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ rules: RULES_VERSION, ...facts })).digest('hex');
 }
 
 export function slugify(title: string, organization: string, key: string): string {
@@ -114,6 +119,7 @@ async function storeItem(tx: Transaction, source: Source, o: NormalizedOpportuni
     if (opportunity.lockedFields.some((f) => f.startsWith('deadline'))) delete (patch as Partial<NewOpportunity>).expiresAt;
     else if (!primary) patch.expiresAt = computeExpiry({ ...opportunity, ...patch } as Opportunity);
     await tx.update(opportunities).set({ ...patch, ...reopened, updatedAt: now }).where(eq(opportunities.id, opportunity.id));
+    await rescheduleReminders(tx, opportunity.id, now);
     tally.updated++;
     return;
   }
@@ -136,6 +142,7 @@ async function storeItem(tx: Transaction, source: Source, o: NormalizedOpportuni
     } else patch = mergeInto(base, row as Partial<Opportunity>, source.id, now);
     patch.expiresAt = computeExpiry({ ...base, ...patch } as Opportunity);
     await tx.update(opportunities).set({ ...patch, updatedAt: now }).where(eq(opportunities.id, base.id));
+    await rescheduleReminders(tx, base.id, now);
     await tx.insert(opportunitySources).values({ opportunityId: base.id, ...link });
     tally.merged++;
     note('info', `Merged "${o.title}" into an existing listing: ${twin.match.reasons.join(', ').toLowerCase()}`);
@@ -220,7 +227,8 @@ export async function syncSource(sourceId: string, options: SyncOptions): Promis
       // Serializes writers so two sources cannot insert the same opportunity at once.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('catalogue-write'))`);
       for (const item of usable) await storeItem(tx, source, item, now, tally, note);
-      return closeMissing(tx, source, result.items.map((i) => i.externalId), now, tally, note);
+      // A record skipped as unusable is still in the feed, so it must not be read as closed.
+      return closeMissing(tx, source, [...result.items, ...result.rejected].map((i) => i.externalId), now, tally, note);
     });
     const status = complete && tally.rejected === 0 ? 'success' : 'partial';
     const [finished] = await db().update(syncRuns).set({ ...tally, status, finishedAt: new Date(), httpRequests: transport.requests, received: result.received, relevant: result.items.length, events }).where(eq(syncRuns.id, run.id)).returning();

@@ -5,9 +5,10 @@ import type { z } from 'zod';
 import type { applicationPatch, ProfileRequest } from '@/contracts';
 import { db, withUser, type Transaction } from '@/db/client';
 import { applicationEvents, applications, checklistItems, notifications, opportunities, profiles, savedOpportunities, user, type Opportunity, type Profile } from '@/db/schema';
-import { dateIn } from '@/lib/dates';
+import { toCsv } from '@/lib/csv';
+import { dateIn, formatInstant } from '@/lib/dates';
 import { planReminders } from '@/lib/reminders';
-import { DEFAULT_COUNTRY, DEFAULT_REMINDER_HOURS, DEFAULT_TIMEZONE, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/taxonomy';
+import { APPLICATION_STATUSES, CATEGORY_DEFAULTS, DEFAULT_COUNTRY, DEFAULT_REMINDER_HOURS, DEFAULT_TIMEZONE, TERMINAL_APPLICATION_STATUSES, type ApplicationStatus, type CategorySlug } from '@/lib/taxonomy';
 import { ApiError } from './http';
 import { present } from './listings';
 
@@ -122,9 +123,9 @@ export async function addChecklistItem(userId: string, applicationId: string, la
   return withUser(userId, async (tx) => {
     const [mine] = await tx.select({ id: applications.id }).from(applications).where(eq(applications.id, applicationId));
     if (!mine) throw new ApiError(404, 'That application was not found.');
-    const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(checklistItems).where(eq(checklistItems.applicationId, applicationId));
+    const [{ n, next } = { n: 0, next: 0 }] = await tx.select({ n: sql<number>`count(*)::int`, next: sql<number>`coalesce(max(${checklistItems.position}) + 1, 0)::int` }).from(checklistItems).where(eq(checklistItems.applicationId, applicationId));
     if (n >= 40) throw new ApiError(400, 'A checklist can hold 40 items.');
-    const [item] = await tx.insert(checklistItems).values({ userId, applicationId, label, position: n }).returning();
+    const [item] = await tx.insert(checklistItems).values({ userId, applicationId, label, position: next }).returning();
     return item!;
   });
 }
@@ -147,7 +148,9 @@ export async function setReminders(userId: string, opportunityId: string, hours:
     const plan = planReminders(target, hours, profile.timezone, new Date());
     if (hours.length && !plan.length) throw new ApiError(400, target.deadlineOn ? 'Those reminder times have already passed.' : 'This listing has no confirmed deadline to count back from.');
     await tx.delete(notifications).where(and(eq(notifications.opportunityId, opportunityId), inArray(notifications.status, ['scheduled', 'cancelled'])));
-    if (plan.length) await tx.insert(notifications).values(plan.map((p) => ({ userId, opportunityId, hoursBefore: p.hoursBefore, scheduledAt: p.scheduledAt }))).onConflictDoNothing();
+    // A reminder shown or dismissed for an earlier deadline is set again, never silently skipped.
+    if (plan.length) await tx.insert(notifications).values(plan.map((p) => ({ userId, opportunityId, hoursBefore: p.hoursBefore, scheduledAt: p.scheduledAt })))
+      .onConflictDoUpdate({ target: [notifications.userId, notifications.opportunityId, notifications.kind, notifications.hoursBefore, notifications.channel], set: { status: 'scheduled', scheduledAt: sql`excluded.scheduled_at`, sentAt: null } });
     return { scheduled: plan.map((p) => ({ hoursBefore: p.hoursBefore, at: p.scheduledAt.toISOString() })) };
   });
 }
@@ -187,6 +190,16 @@ export const calendarListings = (userId: string) => withUser(userId, async (tx) 
     or exists (select 1 from ${applications} a where a.opportunity_id = ${opportunities.id} and a.status not in ('withdrawn','rejected'))`);
   return rows.map((r) => present(r.opportunity));
 });
+
+/** The tracker as a spreadsheet, one row for each application. */
+export async function applicationsCsv(userId: string, timezone: string): Promise<string> {
+  const rows = await listApplications(userId);
+  return toCsv([
+    ['Title', 'Organization', 'Type', 'Stage', 'Deadline', 'Applied on', 'Next step', 'Do it by', 'Notes', 'Official page'],
+    ...rows.map(({ application: a, listing: l }) => [l.title, l.organization, CATEGORY_DEFAULTS[l.category as CategorySlug].name, APPLICATION_STATUSES[a.status as ApplicationStatus],
+      l.deadlineAt ? formatInstant(l.deadlineAt, timezone) : (l.deadlineOn ?? (l.deadlineKind === 'rolling' ? 'Open all year' : 'Not confirmed')), a.appliedOn ?? '', a.nextAction ?? '', a.nextActionOn ?? '', a.notes ?? '', l.officialUrl]),
+  ]);
+}
 
 export async function exportAccount(userId: string) {
   const [account] = await db().select({ name: user.name, email: user.email, createdAt: user.createdAt }).from(user).where(eq(user.id, userId));

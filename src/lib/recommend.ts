@@ -1,3 +1,4 @@
+import { containsPlace, skillKey } from './aliases';
 import { countryName, CATEGORY_DEFAULTS, SUBCATEGORIES, type CategorySlug, type Subcategory } from './taxonomy';
 import { evaluateEligibility, type EligibilityCriteria, type EligibilityProfile, type EligibilityResult } from './eligibility';
 
@@ -26,7 +27,6 @@ export type Recommendation = { score: number; reasons: string[]; explanation: st
 /** Points per signal. They are visible here on purpose: the ranking has no hidden model. */
 export const WEIGHTS = { interest: 30, category: 20, skill: 8, skillCap: 32, city: 10, country: 8, remote: 8, global: 6, incompletePenalty: 6 } as const;
 
-const norm = (s: string) => s.trim().toLowerCase();
 const sentence = (parts: string[]) => (parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
 
 export function recommend(o: RecommendableListing, p: RecommendationProfile): Recommendation {
@@ -45,15 +45,15 @@ export function recommend(o: RecommendableListing, p: RecommendationProfile): Re
     // "Matches your interest in hackathon" already says it.
     if (o.subcategory !== o.category || !p.interests.includes(o.subcategory)) reasons.push(`is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}`);
   }
-  const mine = new Set(p.skills.map(norm));
-  const shared = o.skills.filter((s) => mine.has(norm(s)));
+  const mine = new Set(p.skills.map(skillKey));
+  const shared = o.skills.filter((s) => mine.has(skillKey(s)));
   if (shared.length) {
     score += Math.min(WEIGHTS.skillCap, shared.length * WEIGHTS.skill);
     reasons.push(`mentions ${sentence(shared.slice(0, 3))} from your skills`);
   }
-  const places = [...p.preferredLocations, p.city ?? ''].map(norm).filter(Boolean);
-  const here = norm(`${o.city ?? ''} ${o.locationText ?? ''}`);
-  const place = places.find((x) => here.includes(x));
+  const places = [...p.preferredLocations, p.city ?? ''].map((x) => x.trim()).filter(Boolean);
+  const here = `${o.city ?? ''} | ${o.locationText ?? ''}`;
+  const place = places.find((x) => containsPlace(here, x));
   if (place) {
     score += WEIGHTS.city;
     reasons.push(`is in ${o.city ?? o.locationText}`);
@@ -79,4 +79,10 @@ export function recommend(o: RecommendableListing, p: RecommendationProfile): Re
 
   const explanation = eligibility.verdict !== 'not_eligible' && reasons.length ? `Recommended because it ${sentence(reasons.slice(0, 3))}.` : null;
   return { score, reasons, explanation, eligibility };
+}
+
+/** The profile details that eligibility and matching still lack, in plain words. */
+export function profileGaps(p: Pick<RecommendationProfile, 'country' | 'educationLevel' | 'graduationYear' | 'programYears' | 'skills' | 'interests'>): string[] {
+  return ([[!p.country, 'country'], [!p.educationLevel, 'education level'], [!p.graduationYear, 'graduation year'], [!p.programYears, 'course length'], [!p.skills.length, 'skills'], [!p.interests.length, 'fields of interest']] as const)
+    .filter(([missing]) => missing).map(([, name]) => name);
 }

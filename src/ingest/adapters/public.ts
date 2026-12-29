@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { addDays, isIsoDate } from '@/lib/dates';
 import { safeHttpUrl } from '@/lib/url';
 import { countryCode } from '../extract';
+import { SourceError } from '../types';
 import type { AdapterResult, NormalizedOpportunity, SourceAdapter } from '../types';
 import { blank, expectShape, parseJson } from './base';
 
@@ -57,9 +58,23 @@ export const conferences: SourceAdapter = {
     const today = now.toISOString().slice(0, 10);
     const result: AdapterResult = { received: 0, items: [], rejected: [] };
     const seen = new Map<string, NormalizedOpportunity>();
-    for (const topic of cfg.topics) {
-      const url = `https://raw.githubusercontent.com/tech-conferences/conference-data/main/conferences/${now.getUTCFullYear() + (now.getUTCMonth() >= 10 ? 1 : 0)}/${topic}.json`;
-      const doc = await transport.get(url);
+    // This year's list still holds the coming weeks; from September next year's events matter too.
+    const year = now.getUTCFullYear();
+    const years = now.getUTCMonth() >= 8 ? [year, year + 1] : [year];
+    let missing: SourceError | null = null;
+    let read = 0;
+    for (const { topic, y } of years.flatMap((y) => cfg.topics.map((topic) => ({ topic, y })))) {
+      const url = `https://raw.githubusercontent.com/tech-conferences/conference-data/main/conferences/${y}/${topic}.json`;
+      let doc;
+      try {
+        doc = await transport.get(url);
+      } catch (error) {
+        // A topic may have no file for a year yet. Anything else is a real failure.
+        if (!(error instanceof SourceError && error.message === 'HTTP 404')) throw error;
+        missing = error;
+        continue;
+      }
+      read++;
       const rows = expectShape(conferenceShape, parseJson(doc.body, url), `Conference file ${topic}`);
       result.received += rows.length;
       for (const c of rows) {
@@ -71,7 +86,7 @@ export const conferences: SourceAdapter = {
         if (!link || !isIsoDate(c.startDate) || (c.endDate && (!isIsoDate(c.endDate) || c.endDate < c.startDate))) { result.rejected.push({ externalId, reason: 'Missing link or impossible dates' }); continue; }
         if ((c.endDate ?? c.startDate) < addDays(today, -1)) continue;
         const known = seen.get(externalId);
-        if (known) { known.themes.push(topic); continue; }
+        if (known) { if (!known.themes.includes(topic)) known.themes.push(topic); continue; }
         const cfpOpen = c.cfpEndDate && isIsoDate(c.cfpEndDate) && c.cfpEndDate >= today;
         seen.set(externalId, {
           ...blank(),
@@ -88,6 +103,7 @@ export const conferences: SourceAdapter = {
         });
       }
     }
+    if (!read && missing) throw missing;
     result.items = [...seen.values()];
     return result;
   },

@@ -5,6 +5,7 @@ import { ListingRow } from '@/components/listing';
 import { Radar } from '@/components/radar';
 import { PageHeader } from '@/components/ui';
 import { searchQuery } from '@/contracts';
+import { profileGaps } from '@/lib/recommend';
 import { describeHours } from '@/lib/reminders';
 import { homeData, searchListings } from '@/server/listings';
 import { dueReminders } from '@/server/student';
@@ -19,6 +20,7 @@ export default async function Discover() {
   const recommended = matches?.items.filter((m) => m.recommendation && m.recommendation.score > 0 && m.recommendation.eligibility.verdict !== 'not_eligible').slice(0, 12) ?? [];
   const related = await relations(viewer?.id, [...recommended, ...data.closing, ...data.recent]);
   const row = { now, timezone, signedIn: !!viewer };
+  const gaps = profile ? profileGaps(profile) : [];
   return (
     <>
       <PageHeader title={viewer ? `Welcome back, ${viewer.name.split(' ')[0]}` : 'Discover'}>What needs attention first, then what fits you.</PageHeader>
@@ -30,6 +32,7 @@ export default async function Discover() {
           ))}</ul>
         </section>
       )}
+      {gaps.length > 0 && <p className="panel mb-10">Add your {gaps.length === 1 ? gaps[0] : `${gaps.slice(0, -1).join(', ')} and ${gaps.at(-1)}`} to <Link className="link" href="/profile">your profile</Link> for sharper matches and clearer eligibility.</p>}
       <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)]">
         <section aria-labelledby="matches">
           <h2 id="matches">{profile ? 'Matches for you' : 'Closing soon'}</h2>

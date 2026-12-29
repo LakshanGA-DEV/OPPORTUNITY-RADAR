@@ -66,11 +66,12 @@ export function writeFixtures(dir: string, now: Date, change?: (feeds: FixtureFe
   const feeds = fixtureFeeds(now);
   change?.(feeds);
   mkdirSync(dir, { recursive: true });
-  const year = now.getUTCFullYear() + (now.getUTCMonth() >= 10 ? 1 : 0);
+  const year = now.getUTCFullYear();
   const files: [string, string, unknown][] = [
     ['https://boards-api.greenhouse.io/v1/boards/fixturelabs/jobs?content=true', 'greenhouse.json', feeds.greenhouse], ['https://api.lever.co/v0/postings/fixtureworks?mode=json', 'lever.json', feeds.lever],
     ['https://api.ashbyhq.com/posting-api/job-board/fixtureco?includeCompensation=true', 'ashby.json', feeds.ashby], ['https://codeforces.com/api/contest.list?gym=false', 'codeforces.json', feeds.codeforces],
-    [`https://raw.githubusercontent.com/tech-conferences/conference-data/main/conferences/${year}/general.json`, 'conferences.json', feeds.conferences],
+    // The adapter reads this year's list and, late in the year, next year's as well.
+    ...[year, year + 1].map((y): [string, string, unknown] => [`https://raw.githubusercontent.com/tech-conferences/conference-data/main/conferences/${y}/general.json`, 'conferences.json', feeds.conferences]),
   ];
   for (const [, file, body] of files) writeFileSync(path.join(dir, file), JSON.stringify(body));
   writeFileSync(path.join(dir, 'programs.json'), JSON.stringify(feeds.registry));

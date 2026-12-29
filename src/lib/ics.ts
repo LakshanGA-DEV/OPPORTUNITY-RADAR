@@ -58,3 +58,10 @@ export function buildCalendar(entries: CalendarEntry[], name: string): string {
   lines.push('END:VCALENDAR');
   return `${lines.map(foldLine).join('\r\n')}\r\n`;
 }
+
+/** A link that opens Google Calendar with one entry filled in. Only listing details go in the address. */
+export function googleCalendarUrl(e: CalendarEntry): string {
+  const dates = e.when.kind === 'instant' ? `${stamp(e.when.at)}/${stamp(e.when.at)}` : `${day(e.when.start)}/${day(nextDay(e.when.end ?? e.when.start))}`;
+  const query = new URLSearchParams({ action: 'TEMPLATE', text: e.title, dates, details: [e.description, e.url].filter(Boolean).join('\n'), ...(e.location ? { location: e.location } : {}) });
+  return `https://calendar.google.com/calendar/render?${query}`;
+}

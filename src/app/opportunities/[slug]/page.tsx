@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Countdown, ReminderPicker, ReportForm, SaveButton, ShareButton, TrackButton } from '@/components/actions';
+import { ListingRow } from '@/components/listing';
 import { AvailabilityTag, External, TrustTag } from '@/components/ui';
 import { REPORT_REASONS } from '@/contracts';
 import { evaluateEligibility, VERDICT_LABEL } from '@/lib/eligibility';
@@ -11,7 +12,10 @@ import { describeHours, planReminders } from '@/lib/reminders';
 import { CATEGORY_DEFAULTS, countryName, DEFAULT_REMINDER_HOURS, EDUCATION_LEVELS, PARTICIPATION_MODES, SUBCATEGORIES, type CategorySlug, type EducationLevel, type ParticipationMode, type Subcategory } from '@/lib/taxonomy';
 import { hostOf, KNOWN_PLATFORMS, siteOf } from '@/lib/url';
 import { listingWarnings } from '@/lib/warnings';
-import { getListing, getProvenance } from '@/server/listings';
+import { skillKey } from '@/lib/aliases';
+import { googleCalendarUrl } from '@/lib/ics';
+import { calendarEntries } from '@/server/calendar';
+import { getListing, getProvenance, similarListings } from '@/server/listings';
 import { remindersFor } from '@/server/student';
 import { relations, viewContext } from '@/server/view';
 
@@ -30,7 +34,11 @@ export default async function OpportunityPage({ params }: Props) {
   const l = await getListing((await params).slug);
   if (!l) notFound();
   const { viewer, profile, timezone, now } = await viewContext();
-  const [provenance, related, reminders] = await Promise.all([getProvenance(l.id), relations(viewer?.id, [l]), viewer ? remindersFor(viewer.id, l.id) : []]);
+  const [provenance, reminders, similar] = await Promise.all([getProvenance(l.id), viewer ? remindersFor(viewer.id, l.id) : [], similarListings(l)]);
+  const related = await relations(viewer?.id, [l, ...similar]);
+  const have = new Set((profile?.skills ?? []).map(skillKey));
+  const shared = l.skills.filter((s) => have.has(skillKey(s))).length;
+  const entry = calendarEntries(l)[0];
   const mine = related.get(l.id);
   const over = l.availability === 'closed' || l.availability === 'expired';
   const days = daysUntil(l, now, timezone);
@@ -75,9 +83,10 @@ export default async function OpportunityPage({ params }: Props) {
             {apply && !over && <div><External href={apply} className="btn btn-primary w-full">{l.availability === 'upcoming' ? 'Open application page' : l.category === 'event' ? 'Open event site' : l.category === 'hackathon' ? 'Register' : 'Apply'}</External><p className="hint mt-1.5">Goes to {applySite}</p></div>}
             <SaveButton opportunityId={l.id} title={l.title} saved={mine?.saved ?? false} signedIn={!!viewer} />
             <TrackButton opportunityId={l.id} applicationId={mine?.applicationId ?? null} signedIn={!!viewer} />
-            {(l.deadlineOn || l.eventStart) && <a className="btn" href={`/api/calendar/${l.slug}`} download>Add to calendar</a>}
+            {entry && <a className="btn" href={`/api/calendar/${l.slug}`} download>Add to calendar</a>}
+            {entry && !over && <External href={googleCalendarUrl(entry)} className="btn">Add to Google Calendar</External>}
             <ShareButton title={l.title} />
-            {viewer && !over && l.deadlineOn && (plan.length > 0 ? <ReminderPicker opportunityId={l.id} active={reminders.map((r) => r.hoursBefore)} choices={plan.map((p) => ({ hours: p.hoursBefore, label: describeHours(p.hoursBefore) }))} formatted={Object.fromEntries(plan.map((p) => [p.hoursBefore, formatInstant(p.scheduledAt, timezone)]))} /> : <p className="hint">The deadline is too close for your reminder times.</p>)}
+            {viewer && !over && l.deadlineOn && (profile?.remindersEnabled === false ? <p className="hint">Reminders are turned off in <Link className="link" href="/profile">your profile</Link>.</p> : hours.length === 0 ? <p className="hint">Choose reminder times in <Link className="link" href="/profile">your profile</Link> to be reminded.</p> : plan.length > 0 ? <ReminderPicker opportunityId={l.id} active={reminders.map((r) => r.hoursBefore)} choices={plan.map((p) => ({ hours: p.hoursBefore, label: describeHours(p.hoursBefore) }))} formatted={Object.fromEntries(plan.map((p) => [p.hoursBefore, formatInstant(p.scheduledAt, timezone)]))} /> : <p className="hint">The deadline is too close for your reminder times.</p>)}
           </div>
         </aside>
 
@@ -109,7 +118,12 @@ export default async function OpportunityPage({ params }: Props) {
               {l.teamMax && <Fact name="Team size">{l.teamMin === l.teamMax ? l.teamMax : `${l.teamMin} to ${l.teamMax}`}</Fact>}
               {l.duration && <Fact name="Duration">{l.duration}</Fact>}
               {l.experienceRequirements && <Fact name="Experience">{l.experienceRequirements}</Fact>}
-              {l.skills.length > 0 && <Fact name="Skills mentioned">{l.skills.join(', ')}</Fact>}
+              {l.skills.length > 0 && <Fact name="Skills mentioned">{have.size === 0 ? l.skills.join(', ') : (
+                <>
+                  <span className="flex flex-wrap gap-1.5">{l.skills.map((s) => <span key={s} className={`tag ${have.has(skillKey(s)) ? 'tag-clear' : ''}`}>{s}{have.has(skillKey(s)) && <><span aria-hidden="true">✓</span><span className="sr-only"> (in your profile)</span></>}</span>)}</span>
+                  <span className="hint mt-1.5 block">{shared} of {l.skills.length} {shared === 1 ? 'is' : 'are'} in your profile. These are words the posting uses, not a checklist of requirements.</span>
+                </>
+              )}</Fact>}
               {l.themes.length > 0 && <Fact name="Themes">{l.themes.join(', ')}</Fact>}
               {l.benefits.length > 0 && <Fact name="Benefits">{l.benefits.join(', ')}</Fact>}
               {l.requiredDocuments.length > 0 && <Fact name="Documents">{l.requiredDocuments.join(', ')}</Fact>}
@@ -133,6 +147,13 @@ export default async function OpportunityPage({ params }: Props) {
           </section>
         </div>
       </div>
+
+      {similar.length > 0 && (
+        <section className="mt-14" aria-labelledby="similar">
+          <h2 id="similar">Similar opportunities</h2>
+          <ul className="mt-5">{similar.map((s) => <ListingRow key={s.id} l={s} now={now} timezone={timezone} signedIn={!!viewer} relation={related.get(s.id)} />)}</ul>
+        </section>
+      )}
     </article>
   );
 }

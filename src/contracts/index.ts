@@ -76,7 +76,7 @@ export const REGIONS = { any: 'Anywhere', india: 'In India', international: 'Out
 export const searchQuery = z.object({
   q: z.string().trim().max(200).catch('').default(''), category: many(CATEGORY_SLUGS), field: many(keys(SUBCATEGORIES)), mode: many(['remote', 'hybrid', 'onsite'] as const),
   region: z.enum(keys(REGIONS)).catch('any').default('any'), place: z.string().trim().max(80).catch('').default(''), skill: z.string().trim().max(60).catch('').default(''),
-  free: flag, paid: flag, closing: flag, beginner: flag, verified: flag, past: flag,
+  free: flag, paid: flag, closing: flag, beginner: flag, verified: flag, past: flag, eligible: flag,
   sort: z.enum(keys(SORTS)).optional().catch(undefined), page: z.coerce.number().int().min(1).max(500).catch(1).default(1),
 });
 export type SearchQuery = z.infer<typeof searchQuery>;

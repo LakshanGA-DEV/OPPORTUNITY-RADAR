@@ -7,9 +7,11 @@ import { db, type Transaction } from '@/db/client';
 import { auditLog, categories, duplicateCandidates, opportunities, opportunitySources, reports, sources, submissions, syncRuns, user, type NewOpportunity, type Opportunity } from '@/db/schema';
 import { mergeInto } from '@/ingest/merge';
 import { searchTextFor, slugify } from '@/ingest/pipeline';
-import { computeExpiry, zonedToInstant } from '@/lib/dates';
+import { computeExpiry, endOfDate, zonedToInstant } from '@/lib/dates';
+import type { CategorySlug } from '@/lib/taxonomy';
 import { canonicalizeUrl, safeHttpUrl } from '@/lib/url';
 import { ApiError } from './http';
+import { rescheduleReminders } from './maintenance';
 import { notOver, present } from './listings';
 
 const { search: _search, ...listingColumns } = getTableColumns(opportunities);
@@ -103,6 +105,7 @@ export async function changeListing(actorId: string, id: string, request: AdminL
     if ('note' in request && request.note) details.note = request.note;
     if (request.action === 'verify' || request.action === 'needs_verification') lock.add('verificationStatus').add('verificationMethod').add('verificationNote').add('lastVerifiedAt');
     await tx.update(opportunities).set({ ...set, lockedFields: [...lock] }).where(eq(opportunities.id, id));
+    if (request.action === 'edit' || request.action === 'reopen') await rescheduleReminders(tx, id, now);
     await audit(tx, actorId, `listing.${request.action}`, 'listing', id, details);
   });
 }
@@ -144,6 +147,7 @@ export async function resolveDuplicate(actorId: string, id: string, decision: { 
     await tx.execute(sql`update notifications n set opportunity_id = ${keep.id} where opportunity_id = ${drop.id} and not exists (select 1 from notifications k where k.user_id = n.user_id and k.opportunity_id = ${keep.id} and k.kind = n.kind and k.hours_before = n.hours_before and k.channel = n.channel)`);
     await tx.update(reports).set({ opportunityId: keep.id }).where(eq(reports.opportunityId, drop.id));
     await tx.delete(opportunities).where(eq(opportunities.id, drop.id));
+    await rescheduleReminders(tx, keep.id);
     await audit(tx, actorId, 'duplicate.merge', 'listing', keep.id, { removed: { id: drop.id, title: drop.title, officialUrl: drop.officialUrl } });
   });
 }
@@ -154,6 +158,9 @@ export async function createSubmission(userId: string, input: z.infer<typeof sub
   const url = canonicalizeUrl(input.officialUrl);
   const [known] = await db().select({ slug: opportunities.slug }).from(opportunities).where(and(eq(opportunities.canonicalUrl, url), sql`${opportunities.verificationStatus} <> 'rejected'`)).limit(1);
   if (known) throw new ApiError(409, 'That page is already listed. Search for it in the explorer.');
+  if (input.deadlineOn && endOfDate(input.deadlineOn, null) <= new Date()) throw new ApiError(400, 'That deadline has already passed.');
+  const waiting = await db().select({ officialUrl: submissions.officialUrl }).from(submissions).where(eq(submissions.status, 'pending'));
+  if (waiting.some((w) => canonicalizeUrl(w.officialUrl) === url)) throw new ApiError(409, 'That page has already been suggested and is waiting for review.');
   const [{ n } = { n: 0 }] = await db().select({ n: count() }).from(submissions).where(and(eq(submissions.submittedBy, userId), eq(submissions.status, 'pending')));
   if (n >= 10) throw new ApiError(429, 'You have 10 submissions waiting for review. Try again after some are reviewed.');
   await db().insert(submissions).values({ ...input, officialUrl: safeHttpUrl(input.officialUrl)!, submittedBy: userId });
@@ -172,7 +179,8 @@ export async function reviewSubmission(actorId: string, id: string, decision: { 
       const facts = { deadlineKind: s.deadlineOn ? 'date_only' : 'not_confirmed', deadlineOn: s.deadlineOn, deadlineAt: null, deadlineTimezone: null, eventStart: null, eventEnd: null, category: s.category };
       const [created] = await tx.insert(opportunities).values({
         title: s.title, organization: s.organization, category: s.category, slug: slugify(s.title, s.organization, `community:${s.id}`), officialUrl: s.officialUrl, applicationUrl: s.officialUrl, canonicalUrl: canonicalizeUrl(s.officialUrl),
-        descriptionOrigin: 'reviewer', verificationStatus: 'community_submitted', verificationMethod: 'Submitted by a student and approved by a moderator', deadlineKind: facts.deadlineKind, deadlineOn: s.deadlineOn, expiresAt: computeExpiry(facts), searchText: '',
+        descriptionOrigin: 'reviewer', verificationStatus: 'community_submitted', verificationMethod: 'Submitted by a student and approved by a moderator', deadlineKind: facts.deadlineKind, deadlineOn: s.deadlineOn, expiresAt: computeExpiry(facts),
+        searchText: searchTextFor({ category: s.category as CategorySlug, subcategory: 'other', skills: [], themes: [], city: null, region: null, countries: [], locationText: null, participationMode: 'unspecified' }),
       }).returning({ id: opportunities.id });
       opportunityId = created!.id;
       await tx.insert(opportunitySources).values({ opportunityId, sourceId: 'community', externalId: s.id, sourceUrl: s.officialUrl, contentHash: s.id, firstSeenAt: now, lastSeenAt: now });
