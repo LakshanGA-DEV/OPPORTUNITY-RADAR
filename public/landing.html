@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Opportunity Radar — Nothing Closes Unseen</title>
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+
+<header class="hero" id="top">
+  <nav aria-label="Main">
+    <a class="logo" href="#top"><i aria-hidden="true"></i>OPPORTUNITY—RADAR</a>
+    <div class="navlinks">
+      <a href="#scan">SCAN</a><a href="#filters">FILTERS</a><a href="#tracker">TRACKER</a>
+    </div>
+    <a class="pill" href="/opportunities">START SCANNING →</a>
+  </nav>
+
+  <div class="wrap hero-grid">
+    <div>
+      <div class="coords"><span>DEMO CONTACTS</span><span>SWEEP ACTIVE ●</span></div>
+      <h1>Nothing<br><span class="outline">closes</span><br><span class="amber">unseen.</span></h1>
+      <p class="lede">Internships, hackathons, research, ambassador and builder programs — swept onto one scope, ranked with reasons, and tracked until you apply. <strong>The closer a blip sits to the centre, the less time you have left.</strong></p>
+      <div class="hero-cta">
+        <a class="pill" href="#scan">OPEN THE SCOPE</a>
+        <a class="pill ghost" href="#eligibility">CHECK ELIGIBILITY</a>
+      </div>
+      <div class="legend" id="typeFilters" role="group" aria-label="Filter blips by opportunity type"></div>
+      <div class="window-row">
+        <label for="window">DEADLINE WINDOW</label>
+        <input type="range" id="window" min="7" max="90" value="90" step="1">
+        <output id="windowOut" for="window">≤ 90 DAYS</output>
+      </div>
+    </div>
+
+    <div class="scope-box">
+      <span class="scope-tag tl">RANGE — DAYS TO DEADLINE</span>
+      <canvas id="scope" role="img" aria-label="Animated radar scope. Blips are opportunities; blips nearer the centre close sooner. Amber blips close within a week."></canvas>
+      <span class="scope-tag br">AMBER = CLOSES ≤ 7 DAYS</span>
+    </div>
+  </div>
+  <div class="scroll-hint">SCROLL — FULL SWEEP ↓</div>
+</header>
+
+<div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+<section class="manifesto">
+  <div class="wrap reveal">
+    <p>Deadlines don’t announce themselves. <span class="dim">They close quietly, on a Tuesday, while you were looking somewhere else.</span> Opportunity Radar keeps <em>one eye on every closing date</em> — so the only surprise left is getting in.</p>
+    <p class="sub">Every listing is source-linked with a last-checked stamp. Every ranking shows its reasons. Every eligibility verdict separates “not met” from “not published” — because those are very different answers.</p>
+  </div>
+</section>
+
+<section id="scan" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>The full<br><span class="outline">sweep</span></h2>
+      <span class="no">01 — WHAT IT DOES</span>
+    </div>
+    <div class="rows" id="rows"></div>
+  </div>
+</section>
+
+<section id="filters" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>Filter to<br><span class="amber">your signal</span></h2>
+      <span class="no">02 — SEARCH &amp; FILTERS</span>
+    </div>
+    <div class="split">
+      <div class="panel reveal">
+        <h3>Typo-forgiving search</h3>
+        <p class="hint">Misspell it. The radar still finds it. Try <span class="mono">internshp</span>, <span class="mono">hakathon</span> or <span class="mono">reserch</span>.</p>
+        <div class="field">
+          <label for="q">SEARCH THE SCOPE</label>
+          <input type="text" id="q" placeholder="internshp…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="search-out" id="searchOut" aria-live="polite">Start typing — near-misses are corrected, not punished.</div>
+      </div>
+      <div class="panel reveal">
+        <h3>Filters that match student life</h3>
+        <p class="hint">Narrow the sweep to what you can actually take up. Tap to combine — the scope above obeys the same rules.</p>
+        <div class="filter-chips" id="filterChips" role="group" aria-label="Listing filters"></div>
+        <div class="search-out" id="filterOut" aria-live="polite" style="margin-top:22px">No filters set — showing the whole sweep.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="eligibility" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>Eligible?<br><span class="outline">Prove it.</span></h2>
+      <span class="no">03 — ELIGIBILITY &amp; RANKING</span>
+    </div>
+    <div class="split">
+      <div class="panel reveal">
+        <h3>Eligibility checker</h3>
+        <p class="hint">Each criterion gets one of three honest states. “Not published” never silently becomes a rejection.</p>
+        <div id="crits"></div>
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+      </div>
+      <div class="panel reveal">
+        <h3>Best-match, explained</h3>
+        <p class="hint">No black box. Drag the factors — the score recomputes in the open, with its reasons attached.</p>
+        <div id="factors"></div>
+        <div class="score-line">
+          <div class="score-num" id="scoreNum">0</div>
+          <div class="score-why" id="scoreWhy" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tracker" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>Tracked to<br><span class="amber">the deadline</span></h2>
+      <span class="no">04 — TRACKER &amp; REMINDERS</span>
+    </div>
+    <div class="panel reveal">
+      <h3>Application tracker</h3>
+      <p class="hint">Demo rows in the shape of the real tracker — status, deadline pressure and source on every line. Export works right here.</p>
+      <table>
+        <thead><tr><th>OPPORTUNITY</th><th>TYPE</th><th>DEADLINE</th><th>STATUS</th></tr></thead>
+        <tbody id="trackBody"></tbody>
+      </table>
+      <div class="btn-row">
+        <button class="pill" id="csvBtn" type="button">DOWNLOAD CSV ↓</button>
+        <button class="pill ghost" id="icsBtn" type="button">ADD DEADLINES TO CALENDAR (.ICS)</button>
+      </div>
+      <div class="search-out" id="exportOut" aria-live="polite"></div>
+    </div>
+
+    <div class="source-grid" style="margin-top:18px">
+      <article class="source-card reveal">
+        <div class="k">SOURCE-LINKED</div>
+        <h3>Every listing, traced</h3>
+        <p>Each opportunity links back to its original source page — you apply at the source, never through a stale copy.</p>
+      </article>
+      <article class="source-card reveal">
+        <div class="k">LAST-CHECKED</div>
+        <h3>Freshness, stamped</h3>
+        <p>Listings carry a last-checked time, so you can see at a glance whether a deadline was verified today or last week.</p>
+      </article>
+      <article class="source-card reveal">
+        <div class="k">REMINDERS</div>
+        <h3>Nudged before it closes</h3>
+        <p>Deadline reminders plus calendar / .ics export put the closing date where you’ll actually see it — in your calendar.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="closing">
+  <div class="wrap">
+    <div class="coords"><span>SWEEP COMPLETE</span><span>0 UNSEEN DEADLINES</span></div>
+    <h2>Keep the<br><span class="outline">scope on.</span></h2>
+    <p>One radar for internships, hackathons, research, ambassador and builder programs — filtered to you, ranked with reasons, tracked to the last day.</p>
+    <a class="pill" href="/opportunities" style="padding:16px 34px;font-size:13px">SEE WHAT IS OPEN →</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <span><span class="g">●</span> OPPORTUNITY—RADAR</span>
+    <span>INTERNSHIPS · HACKATHONS · RESEARCH · AMBASSADOR · BUILDER</span>
+    <span>NOTHING CLOSES UNSEEN</span>
+  </div>
+</footer>
+
+<script src="landing.js"></script>
+</body>
+</html>

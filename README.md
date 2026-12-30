@@ -12,6 +12,19 @@ Opportunity Radar collects opportunities from official feeds and organizer pages
 
 On the radar, each dot is a real deadline or start date. The closer to the centre, the less time is left.
 
+## Landing page
+
+Open `/landing.html` in the running app. Everything on it moves and can be tried out.
+
+![Opportunity Radar landing page](docs/images/landing-page.webp)
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/images/landing-page-phone.webp" alt="Opportunity Radar landing page on a phone" width="300">
+
+</details>
+
 ## What it does
 
 - **Finds:** internships, hackathons and coding contests, ambassador programs, research, builder programs and developer events.
