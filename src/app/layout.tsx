@@ -38,7 +38,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <footer className="border-t border-line py-8 text-muted">
           <div className="shell flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
             <p className="max-w-[58ch]">Always confirm details on the official page before you apply. Listings can change after we check them.</p>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2"><Link className="link" href="/sources">Sources</Link><Link className="link" href="/submit">Suggest an opportunity</Link><Link className="link" href="/privacy">Privacy</Link><ThemeSwitch initial={theme} /></div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2"><Link className="link" href="/sources">Sources</Link><Link className="link" href="/submit">Suggest an opportunity</Link><Link className="link" href="/privacy">Privacy</Link><a className="link" href="/landing.html">Showcase</a><ThemeSwitch initial={theme} /></div>
           </div>
         </footer>
       </body>
